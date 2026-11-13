@@ -600,6 +600,18 @@ assert rc._run_tests(Cfg(), rc.head(d), ["t.py"], "python3") == (0, None)
 PY
 check "071 AC-4 git helpers decode non-ASCII diff and repo path as UTF-8 (bad bytes replaced, no crash)" 'python3 "$TMP/dec.py" "$PLUGIN_DIR" "$TMP"'
 
+
+rules_missing() { local f="$1" id miss=""; shift; for id in "$@"; do grep -q "^- \*\*$id[ *]" "$f" || miss="$miss $id"; done; echo "$miss"; }
+sec_ids() { case "$1" in
+  base) echo "B13 B14 B15" ;; dotnet) echo "DN7 DN8 DN9" ;; python) echo "PY8 PY9 PY10 PY11" ;;
+  node) echo "ND6 ND7 ND8 ND9 ND10" ;; nextjs) echo "NX5 NX6 NX7 NX8" ;; react-spa) echo "RS7 RS8 RS9 RS10" ;; esac; }
+for pk in base dotnet python node nextjs react-spa; do
+  check "Security AC-6 review pack $pk has all its security rules" '[ -z "$(rules_missing "$PLUGIN_DIR/review-rules/$pk.md" $(sec_ids $pk))" ]'
+  for id in $(sec_ids $pk); do
+    sed "/^- \*\*$id[ *]/d" "$PLUGIN_DIR/review-rules/$pk.md" > "$TMP/pack-mutant.md"
+    check "Security AC-7 pack $pk with $id deleted is reported by id" '[ "$(rules_missing "$TMP/pack-mutant.md" $(sec_ids $pk))" = " $id" ]'
+  done
+done
 echo
 [ "$FAILS" -eq 0 ] && echo "All specclaw-review tests passed." || echo "$FAILS failure(s)."
 exit $((FAILS > 0))
