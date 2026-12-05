@@ -34,7 +34,8 @@ PASS_PROMPTS = {
                "every invariant/contract, handle real edge cases and failure modes, and is it the RIGHT design "
                "(not just code that looks correct)? Start each message with \"[design] \"."),
 }
-GITATTR_LINE = ".specclaw/review-memory/*.jsonl merge=union"
+# Lives in the memory dir, so it is a records-only path and never moves the final pass off HEAD.
+GITATTR_LINE = "*.jsonl merge=union"
 CLASSES = ("law", "security", "data-loss", "other")
 DEFAULT_BLOCK_ON = ["law", "security", "data-loss"]
 
@@ -352,7 +353,7 @@ def impact_set(cfg, diff, changed):
 # ─── rules ───────────────────────────────────────────────────────────────────
 
 def ensure(cfg):
-    """Lazy, idempotent init: repo rules dir, memory dir, .gitattributes union merge."""
+    """Lazy, idempotent init: repo rules dir, memory dir, and its own .gitattributes union merge."""
     os.makedirs(cfg.rules_dir, exist_ok=True)
     readme = os.path.join(cfg.rules_dir, "README.md")
     if not os.path.exists(readme):
@@ -361,7 +362,7 @@ def ensure(cfg):
                      "order, after the plugin packs. Give each rule a stable ID (`R1`, `R2`…).\n"
                      "`specclaw-review rules` prints the resolved rulebook.\n")
     os.makedirs(cfg.mem_dir, exist_ok=True)
-    ga = os.path.join(cfg.root, ".gitattributes")
+    ga = os.path.join(cfg.mem_dir, ".gitattributes")
     try:
         existing = open(ga, encoding="utf-8").read()
     except OSError:
