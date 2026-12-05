@@ -32,6 +32,17 @@ seq 81 | sed 's/^/x = /' > "$TMP/c/src/long.py"
 check "AC-11 81-line file exits 1" '[ "$(rc)" = 1 ]'
 fixture; printf '// explains the next line\nexport const b = 2\n' > "$TMP/c/src/b.ts"
 check "AC-11 comment line exits 1" '[ "$(rc)" = 1 ]'
+# preset_overrides.comments: allow turns the comment rule off (one line, a block, a JSDoc); other rules still bind.
+for body in '// why\n' '// why\n// and more\n' '/**\n * why\n */\n' '# why\n'; do
+  fixture; mkdir -p "$TMP/c/.specclaw"; printf 'preset_overrides: { comments: allow }\n' > "$TMP/c/.specclaw/config.yaml"
+  case "$body" in '# '*) ext=py ;; *) ext=ts ;; esac
+  printf "${body}x = 1\n" > "$TMP/c/src/b.$ext"
+  check "comments: allow passes a ${ext} comment ($(printf "$body" | wc -l | tr -d ' ') lines)" '[ "$(rc)" = 0 ]'
+done
+seq 81 | sed 's/^/x = /' > "$TMP/c/src/long.py"
+check "comments: allow still enforces max_lines" '[ "$(rc)" = 1 ]'
+fixture; mkdir -p "$TMP/c/.specclaw"; printf 'preset_overrides: { comments: maybe }\n' > "$TMP/c/.specclaw/config.yaml"
+check "comments: an unknown value is a usage error (exit 2)" '[ "$(rc)" = 2 ]'
 fixture; printf '<Project><ItemGroup><ProjectReference Include="../App.Infrastructure/App.Infrastructure.csproj" /></ItemGroup></Project>\n' > "$TMP/c/src/App.Domain.csproj"
 check "AC-11 Domain→Infrastructure reference exits 1" '[ "$(rc)" = 1 ]'
 

@@ -13,6 +13,7 @@ flow: full
 
 # Coding presets read by lean build (base always applies). See presets/.
 presets: []
+# preset_overrides: { max_lines: 80, comments: none }   # comments: allow lifts the no-comments rule
 preset_overrides: {}
 
 # Model routing — use the best model for each phase

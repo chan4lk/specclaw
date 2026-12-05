@@ -4,7 +4,8 @@
 # Usage: specclaw-preset-check [<root>] [--max-lines N]
 #   Checks git-tracked and untracked-but-not-ignored code files under <root>:
 #     max_lines  a file longer than max_lines (preset_overrides.max_lines, default 80)
-#     comment    a whole-line comment that is not a tool pragma
+#     comment    a whole-line comment that is not a tool pragma; preset_overrides.comments: allow
+#                turns this rule off for a project whose own preset permits comments
 #     layer      (dotnet) a ProjectReference from an inner Clean Architecture layer
 #                to an outer one: Domain < Application < Infrastructure < Api
 #   Exclusions: lib/quality-exclusions.yaml plus the project's quality.exclusions,
@@ -146,6 +147,10 @@ def main(argv):
             print(f"preset_overrides.max_lines must be a whole number, got {raw!r}", file=sys.stderr)
             return 2
         max_lines = int(raw)
+    comments = str(override(cfg, "comments", "none")).strip("\"'")
+    if comments not in ("none", "allow"):
+        print(f"preset_overrides.comments must be none or allow, got {comments!r}", file=sys.stderr)
+        return 2
     excl, keep = exclusions(cfg)
     violations, checked = [], 0
     for rel in files(root):
@@ -163,11 +168,11 @@ def main(argv):
         if len(lines) > max_lines:
             violations.append({"rule": "max_lines", "file": rel, "lines": len(lines), "max": max_lines})
         state = {"block": False}
-        for n, line in enumerate(lines, 1):
+        for n, line in enumerate(lines if comments == "none" else [], 1):
             s = line.strip()
             if comment(kind, s, state) and not PRAGMA.search(s):
                 violations.append({"rule": "comment", "file": rel, "line": n, "text": s[:80]})
-    print(json.dumps({"root": root, "max_lines": max_lines, "files_checked": checked,
+    print(json.dumps({"root": root, "max_lines": max_lines, "comments": comments, "files_checked": checked,
                       "violations": violations}, indent=2))
     return 1 if violations else 0
 
