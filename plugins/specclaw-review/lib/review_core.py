@@ -34,7 +34,8 @@ PASS_PROMPTS = {
                "every invariant/contract, handle real edge cases and failure modes, and is it the RIGHT design "
                "(not just code that looks correct)? Start each message with \"[design] \"."),
 }
-GITATTR_LINE = ".specclaw/review-memory/*.jsonl merge=union"
+# Lives in the memory dir, so it is a records-only path and never moves the final pass off HEAD.
+GITATTR_LINE = "*.jsonl merge=union"
 CLASSES = ("law", "security", "data-loss", "other")
 DEFAULT_BLOCK_ON = ["law", "security", "data-loss"]
 
@@ -352,7 +353,7 @@ def impact_set(cfg, diff, changed):
 # ─── rules ───────────────────────────────────────────────────────────────────
 
 def ensure(cfg):
-    """Lazy, idempotent init: repo rules dir, memory dir, .gitattributes union merge."""
+    """Lazy, idempotent init: repo rules dir, memory dir, and its own .gitattributes union merge."""
     os.makedirs(cfg.rules_dir, exist_ok=True)
     readme = os.path.join(cfg.rules_dir, "README.md")
     if not os.path.exists(readme):
@@ -361,7 +362,7 @@ def ensure(cfg):
                      "order, after the plugin packs. Give each rule a stable ID (`R1`, `R2`…).\n"
                      "`specclaw-review rules` prints the resolved rulebook.\n")
     os.makedirs(cfg.mem_dir, exist_ok=True)
-    ga = os.path.join(cfg.root, ".gitattributes")
+    ga = os.path.join(cfg.mem_dir, ".gitattributes")
     try:
         existing = open(ga, encoding="utf-8").read()
     except OSError:
@@ -510,7 +511,8 @@ def backend_argv(cfg, model, system_file):
             argv.append(a)
         return argv, "{system_file}" not in str(tmpl)
     argv = ["claude", "-p", "--model", model, "--append-system-prompt-file", system_file,
-            "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence",
+            "--setting-sources", "", "--settings", '{"disableAllHooks": true}',
+            "--strict-mcp-config", "--no-session-persistence",
             "--permission-mode", "dontAsk", "--output-format", "text", "--max-turns", turns]
     if tools:
         argv += ["--tools", tools, "--allowedTools", tools, "--disallowedTools", "Read(~/.claude/**)"]
@@ -528,7 +530,9 @@ def call_backend(cfg, model, system, prompt):
     if inline:
         prompt = system + "\n\n" + prompt
     try:
+        # Managed plugins' hooks ignore --settings; SPECCLAW_NESTED tells specclaw's own hooks to stand down.
         r = subprocess.run(argv, input=prompt, capture_output=True, text=True, cwd=cfg.root,
+                           env={**os.environ, "SPECCLAW_NESTED": "review"},
                            timeout=cfg.num("timeout_seconds", 900))
     except (OSError, subprocess.TimeoutExpired) as e:
         raise ReviewError(f"backend did not run: {e}", 3)

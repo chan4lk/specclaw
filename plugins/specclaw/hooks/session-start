@@ -34,6 +34,8 @@ set -euo pipefail
 
 CONFIG="./.specclaw/config.yaml"
 [ -f "$CONFIG" ] || exit 0
+# A nested run (specclaw-review's backend) has its own instructions; the router would compete with them.
+[ -z "${SPECCLAW_NESTED:-}" ] || exit 0
 
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 0
 ROUTER="${PLUGIN_DIR}/skills/using-specclaw/SKILL.md"

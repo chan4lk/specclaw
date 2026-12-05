@@ -184,7 +184,7 @@ check "AC-14 stats prints median rounds and per-model rates" 'grep -q "median ro
 # AC-15: lazy init is idempotent.
 mkrepo "$TMP/r15"
 "$SR" init >/dev/null; "$SR" init >/dev/null
-check "AC-15 rules dir, memory dir, one .gitattributes line, claude rule" '[ -d .specclaw/review/rules ] && [ -d .specclaw/review-memory ] && [ "$(grep -c "review-memory" .gitattributes)" = 1 ] && [ -f .claude/rules/specclaw-review-memory.md ]'
+check "AC-15 rules dir, memory dir, one .gitattributes line, claude rule" '[ -d .specclaw/review/rules ] && [ -d .specclaw/review-memory ] && [ "$(grep -cx "\*.jsonl merge=union" .specclaw/review-memory/.gitattributes)" = 1 ] && [ ! -e .gitattributes ] && [ "$(git check-attr merge .specclaw/review-memory/x.jsonl | sed "s/.*: //")" = union ] && [ -f .claude/rules/specclaw-review-memory.md ]'
 
 # AC-16: core PR body carries the line only when the plugin is on PATH; docs carry the guarded step.
 body_fn() { sed -n '/^build_pr_body() {/,/^}/p' "$REPO/plugins/specclaw/bin/specclaw-pr"; }
@@ -253,16 +253,28 @@ assert rc.calibrate(C({"governance": ["CLAUDE.md"], "severity": "plugin"}), f())
 assert "REQUIRED" not in rc.build_prompt(C({"severity": "project"}), "d", {}, [], False, "x")
 PY'
 check "AC-20 default backend argv: tools, turns, system file, dontAsk; none → --tools \"\"" 'python3 - "$PLUGIN_DIR/lib" <<"PY"
-import sys; sys.path.insert(0, sys.argv[1]); import review_core as rc
+import sys; sys.path.insert(0, sys.argv[1]); import review_core as rc, json
 class C(rc.Config):
     def __init__(self, review): self.review = review
 a, inline = rc.backend_argv(C({"tools": "Read,Grep,Glob"}), "opus", "/s.md")
 j = " ".join(a)
 assert not inline and "--allowedTools Read,Grep,Glob" in j and "--max-turns 12" in j
 assert "--append-system-prompt-file /s.md" in j and "--permission-mode dontAsk" in j and "Read(~/.claude/**)" in j
+assert json.loads(a[a.index("--settings") + 1]) == {"disableAllHooks": True}   # plugin Stop hooks must not add a turn after the findings
 a, _ = rc.backend_argv(C({}), "haiku", "/s.md")
 assert rc.parse_block("review:\n  models: { round: opus, final: \"sonnet\" }\n", "review")["models"] == {"round": "opus", "final": "sonnet"}
 assert a[a.index("--tools") + 1] == "" and a[a.index("--max-turns") + 1] == "1"
+PY'
+check "AC-20 the backend runs with SPECCLAW_NESTED=review, so specclaw's managed hooks stand down" 'python3 - "$PLUGIN_DIR/lib" <<"PY"
+import sys, types; sys.path.insert(0, sys.argv[1]); import review_core as rc
+class C(rc.Config):
+    def __init__(self): self.review = {}; self.root = "."
+seen = {}
+def run(argv, **kw):
+    seen.update(kw.get("env") or {})
+    return types.SimpleNamespace(returncode=0, stdout="[]", stderr="")
+rc.subprocess.run = run
+assert rc.call_backend(C(), "haiku", "sys", "p") == "[]" and seen.get("SPECCLAW_NESTED") == "review" and "PATH" in seen
 PY'
 check "AC-21 governance file is in the rulebook, read live" '"$SR" rules 2>/dev/null | grep -q "G1 first law" && printf "# Governance\n- G2 edited law\n" > GOV-law.md && "$SR" rules 2>/dev/null | grep -q "G2 edited law"'
 check "AC-22 README hunk is in the reviewed diff; a README finding is capped at minor" 'grep -q "helper_fn adds one" "$TMP/calls/call-1.txt" && [ "$(field "$last" "[f[\"severity\"] for f in d[\"findings\"] if f[\"file\"]==\"README.md\"][0]")" = minor ]'
