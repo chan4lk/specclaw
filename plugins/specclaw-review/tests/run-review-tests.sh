@@ -253,13 +253,14 @@ assert rc.calibrate(C({"governance": ["CLAUDE.md"], "severity": "plugin"}), f())
 assert "REQUIRED" not in rc.build_prompt(C({"severity": "project"}), "d", {}, [], False, "x")
 PY'
 check "AC-20 default backend argv: tools, turns, system file, dontAsk; none → --tools \"\"" 'python3 - "$PLUGIN_DIR/lib" <<"PY"
-import sys; sys.path.insert(0, sys.argv[1]); import review_core as rc
+import sys; sys.path.insert(0, sys.argv[1]); import review_core as rc, json
 class C(rc.Config):
     def __init__(self, review): self.review = review
 a, inline = rc.backend_argv(C({"tools": "Read,Grep,Glob"}), "opus", "/s.md")
 j = " ".join(a)
 assert not inline and "--allowedTools Read,Grep,Glob" in j and "--max-turns 12" in j
 assert "--append-system-prompt-file /s.md" in j and "--permission-mode dontAsk" in j and "Read(~/.claude/**)" in j
+assert json.loads(a[a.index("--settings") + 1]) == {"disableAllHooks": True}   # plugin Stop hooks must not add a turn after the findings
 a, _ = rc.backend_argv(C({}), "haiku", "/s.md")
 assert rc.parse_block("review:\n  models: { round: opus, final: \"sonnet\" }\n", "review")["models"] == {"round": "opus", "final": "sonnet"}
 assert a[a.index("--tools") + 1] == "" and a[a.index("--max-turns") + 1] == "1"
