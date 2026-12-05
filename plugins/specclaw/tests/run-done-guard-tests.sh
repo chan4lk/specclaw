@@ -50,6 +50,8 @@ check() { # check <label> <repo> <want-exit> <want-stderr-substring> [stdin] [pa
 d="$(repo committed)"; change "$d" 002-x "$DONE"; commit "$d" 2026-01-02T00:00:00Z work
 check "a committed all-done change with no verify exits 2" "$d" 2 "002-x has every task done, but no verify verdict"
 check "stop_hook_active true exits 0" "$d" 0 "" '{"stop_hook_active": true}'
+out="$(cd "$d" && printf '{}' | SPECCLAW_NESTED=review "$GUARD" 2>&1)"; rc=$?
+[ "$rc" -eq 0 ] && [ -z "$out" ] && echo "PASS: a nested run (SPECCLAW_NESTED) exits 0 in silence" || { fail=1; echo "FAIL: a nested run was held (exit $rc): $out"; }
 grep -q 001-old <<<"$(cd "$d" && "$GUARD" </dev/null 2>&1)" && { fail=1; echo "FAIL: the untouched change was named"; } || echo "PASS: a change untouched on this branch is not named"
 
 d="$(repo untracked)"; change "$d" 002-x "$DONE"

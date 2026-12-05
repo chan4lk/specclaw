@@ -265,6 +265,17 @@ a, _ = rc.backend_argv(C({}), "haiku", "/s.md")
 assert rc.parse_block("review:\n  models: { round: opus, final: \"sonnet\" }\n", "review")["models"] == {"round": "opus", "final": "sonnet"}
 assert a[a.index("--tools") + 1] == "" and a[a.index("--max-turns") + 1] == "1"
 PY'
+check "AC-20 the backend runs with SPECCLAW_NESTED=review, so specclaw's managed hooks stand down" 'python3 - "$PLUGIN_DIR/lib" <<"PY"
+import sys, types; sys.path.insert(0, sys.argv[1]); import review_core as rc
+class C(rc.Config):
+    def __init__(self): self.review = {}; self.root = "."
+seen = {}
+def run(argv, **kw):
+    seen.update(kw.get("env") or {})
+    return types.SimpleNamespace(returncode=0, stdout="[]", stderr="")
+rc.subprocess.run = run
+assert rc.call_backend(C(), "haiku", "sys", "p") == "[]" and seen.get("SPECCLAW_NESTED") == "review" and "PATH" in seen
+PY'
 check "AC-21 governance file is in the rulebook, read live" '"$SR" rules 2>/dev/null | grep -q "G1 first law" && printf "# Governance\n- G2 edited law\n" > GOV-law.md && "$SR" rules 2>/dev/null | grep -q "G2 edited law"'
 check "AC-22 README hunk is in the reviewed diff; a README finding is capped at minor" 'grep -q "helper_fn adds one" "$TMP/calls/call-1.txt" && [ "$(field "$last" "[f[\"severity\"] for f in d[\"findings\"] if f[\"file\"]==\"README.md\"][0]")" = minor ]'
 git checkout -q -- GOV-law.md && git checkout -q -b docs-only main && echo "more" >> NOTES.md && git add -A && git commit -qm docs
