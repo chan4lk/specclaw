@@ -529,7 +529,9 @@ def call_backend(cfg, model, system, prompt):
     if inline:
         prompt = system + "\n\n" + prompt
     try:
+        # Managed plugins' hooks ignore --settings; SPECCLAW_NESTED tells specclaw's own hooks to stand down.
         r = subprocess.run(argv, input=prompt, capture_output=True, text=True, cwd=cfg.root,
+                           env={**os.environ, "SPECCLAW_NESTED": "review"},
                            timeout=cfg.num("timeout_seconds", 900))
     except (OSError, subprocess.TimeoutExpired) as e:
         raise ReviewError(f"backend did not run: {e}", 3)

@@ -334,6 +334,13 @@ else
   fail "T13 description is $LEN characters — over 300"
 fi
 
+# ─── T15: a nested run (SPECCLAW_NESTED) gets no router ──────────────────────
+ROOT="$(make_project t15)"
+OUT="$( cd "$ROOT" && SPECCLAW_NESTED=review "$HOOK" 2>/dev/null )"
+RC=$?
+assert_eq "T15 nested run → exit 0"      "0" "$RC"
+assert_eq "T15 nested run → empty stdout" ""  "$OUT"
+
 # ─── T14: the hook is executable and exits 0 even with a broken router ───────
 ROOT="$(make_project t14)"
 if [[ -x "$HOOK" ]]; then pass "T14 the hook is executable"; else fail "T14 the hook is not executable"; fi
