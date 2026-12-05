@@ -184,7 +184,7 @@ check "AC-14 stats prints median rounds and per-model rates" 'grep -q "median ro
 # AC-15: lazy init is idempotent.
 mkrepo "$TMP/r15"
 "$SR" init >/dev/null; "$SR" init >/dev/null
-check "AC-15 rules dir, memory dir, one .gitattributes line, claude rule" '[ -d .specclaw/review/rules ] && [ -d .specclaw/review-memory ] && [ "$(grep -c "review-memory" .gitattributes)" = 1 ] && [ -f .claude/rules/specclaw-review-memory.md ]'
+check "AC-15 rules dir, memory dir, one .gitattributes line, claude rule" '[ -d .specclaw/review/rules ] && [ -d .specclaw/review-memory ] && [ "$(grep -cx "\*.jsonl merge=union" .specclaw/review-memory/.gitattributes)" = 1 ] && [ ! -e .gitattributes ] && [ "$(git check-attr merge .specclaw/review-memory/x.jsonl | sed "s/.*: //")" = union ] && [ -f .claude/rules/specclaw-review-memory.md ]'
 
 # AC-16: core PR body carries the line only when the plugin is on PATH; docs carry the guarded step.
 body_fn() { sed -n '/^build_pr_body() {/,/^}/p' "$REPO/plugins/specclaw/bin/specclaw-pr"; }
