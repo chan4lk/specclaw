@@ -510,7 +510,8 @@ def backend_argv(cfg, model, system_file):
             argv.append(a)
         return argv, "{system_file}" not in str(tmpl)
     argv = ["claude", "-p", "--model", model, "--append-system-prompt-file", system_file,
-            "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence",
+            "--setting-sources", "", "--settings", '{"disableAllHooks": true}',
+            "--strict-mcp-config", "--no-session-persistence",
             "--permission-mode", "dontAsk", "--output-format", "text", "--max-turns", turns]
     if tools:
         argv += ["--tools", tools, "--allowedTools", tools, "--disallowedTools", "Read(~/.claude/**)"]
