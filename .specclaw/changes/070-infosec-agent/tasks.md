@@ -98,7 +98,7 @@ Write the agent, wire it into verify behind an off-by-default flag, guard it wit
   - Context: 40000
   - Notes: default `false` instead of `true`; garbage is a config error; init seeds `true`; a missing key prints one warning naming it; fix the template comment.
 
-- [ ] `T11` — Full flow: strict key wording and the size rule (AC-14, AC-15)
+- [x] `T11` — Full flow: strict key wording and the size rule (AC-14, AC-15)
   - Files: plugins/specclaw/references/full/plan.md, plugins/specclaw/references/full/build.md, plugins/specclaw/references/full/verify.md
   - Estimate: small
   - Kind: docs

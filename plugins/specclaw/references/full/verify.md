@@ -106,7 +106,7 @@ If `true`:
 
 ## Step 3.52 — InfoSec review (conditional)
 
-Read `workflow.security_review` from `.specclaw/config.yaml`. If it is explicitly `false`, skip this step entirely (no output, no error); a missing key means on. It is independent of `workflow.code_review`.
+Read `workflow.security_review` from `.specclaw/config.yaml`. Run this step only when it is `true`. If it is `false` or missing, skip this step entirely (no output, no error). It is independent of `workflow.code_review`.
 
 Otherwise:
 1. Delete any existing `security-report.md`, then spawn the `infosec-reviewer` agent using the model from `config.yaml` `models.review`. Pass: the mode `verify`, changed files content (from Step 1), spec content, tasks content, `security-requirements.md` and the `security/` notes when they exist, change name, and the security rules: the `## Security` sections from `specclaw-presets` and, when `specclaw-review` is installed, the security rules from `specclaw-review rules`.
