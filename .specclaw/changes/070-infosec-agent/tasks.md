@@ -2,7 +2,7 @@
 
 **Change:** 070-infosec-agent
 **Created:** 2026-11-16
-**Total Tasks:** 9
+**Total Tasks:** 13
 
 ## Summary
 
@@ -87,6 +87,40 @@ Write the agent, wire it into verify behind an off-by-default flag, guard it wit
   - Depends: T6, T8
   - Context: 38000
   - Notes: copies the opt-in, reps, model-recorded shape of run-trigger-tests.sh; prints catch rate and false-alarm rate; skip line and exit 0 without SPECCLAW_INFOSEC_EVALS=1.
+
+### Wave 4 — Trigger rules (added 2026-12-08)
+
+- [x] `T10` — One strict reader for `workflow.security_review`; seed and warn (AC-14, AC-18)
+  - Files: plugins/specclaw/bin/specclaw-pr, plugins/specclaw/bin/specclaw-security-gate, plugins/specclaw/bin/specclaw-init, plugins/specclaw/templates/config.yaml
+  - Estimate: medium
+  - Kind: code
+  - Depends: T9
+  - Context: 40000
+  - Notes: default `false` instead of `true`; garbage is a config error; init seeds `true`; a missing key prints one warning naming it; fix the template comment.
+
+- [ ] `T11` — Full flow: strict key wording and the size rule (AC-14, AC-15)
+  - Files: plugins/specclaw/references/full/plan.md, plugins/specclaw/references/full/build.md, plugins/specclaw/references/full/verify.md
+  - Estimate: small
+  - Kind: docs
+  - Depends: T10
+  - Context: 30000
+  - Notes: replace "a missing key means on" with "only `true` runs"; spike skips; size never overrides the flag.
+
+- [ ] `T12` — Lean flow: plan, build and verify steps (AC-16, AC-17)
+  - Files: plugins/specclaw/skills/plan/SKILL.md, plugins/specclaw/skills/build/SKILL.md, plugins/specclaw/skills/verify/SKILL.md
+  - Estimate: medium
+  - Kind: docs
+  - Depends: T11
+  - Context: 40000
+  - Notes: same three points and files as full; lean verify writes the verdict under `## Verify`; keep descriptions within the lint rules; check `specclaw-pr` gate also covers lean.
+
+- [ ] `T13` — Key x flow x size test; register in CI; bump version (AC-14 to AC-19)
+  - Files: plugins/specclaw/tests/run-infosec-trigger-tests.sh, .github/workflows/ci.yml
+  - Estimate: medium
+  - Kind: test
+  - Depends: T10, T11, T12
+  - Context: 40000
+  - Notes: matrix of key (true, false, missing, garbage) by flow (full, lean) by size; one mutant per rule, reported by name; then bump all plugin versions by one patch.
 
 ---
 

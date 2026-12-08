@@ -74,6 +74,16 @@ like the trigger evals, and prints the **catch rate** on vulnerable samples and 
 It is opt-in (`SPECCLAW_INFOSEC_EVALS=1`) and runs nightly, because it spends model calls. A cheap structural check
 (every case has both samples and an `expect`) runs in `ci.yml` on every push.
 
+### Trigger rules (added 2026-12-08)
+
+Three gaps in when the Infosec agent runs. One rule fixes them: **it runs only when `workflow.security_review` is the explicit value `true`.**
+
+1. **Strict key.** `true` runs. `false` and a missing key do not. A value that is neither is a config error. This replaces "a missing key means on" everywhere it is written.
+2. **Size.** `spike` never gets it. `bounded` behaves as today (plan always, build only on entry-point tasks, verify always). `architectural` is never skipped because of its size. Size never overrides the flag: flag off means off for every size.
+3. **Lean flow.** The lean `plan`, `build` and `verify` skills get the same three steps, the same agent and the same files. Lean verify records the result under `## Verify` in `change.md`.
+4. **Block key.** `workflow.security_review_block` uses the same strict reader, and `/specclaw:pr` enforces it for lean changes too.
+5. **Old projects.** `specclaw-init` seeds `security_review: true`. A config without the key gets one warning naming it.
+
 ## Scope
 
 ### In Scope
@@ -81,6 +91,7 @@ It is opt-in (`SPECCLAW_INFOSEC_EVALS=1`) and runs nightly, because it spends mo
 - A small test that the agent file and the config key are well formed, registered in CI.
 - The `mode` input and plan/build outputs of the agent; the plan and build steps that spawn it; the `SR-n` check in verify.
 - The eval cases, the runner, a nightly workflow and the structural test.
+- (2026-12-08) Strict key, size rule and lean wiring: `references/full/{plan,build,verify}.md`, `skills/{plan,build,verify}/SKILL.md`, `bin/specclaw-pr`, `bin/specclaw-security-gate`, `bin/specclaw-init`, `templates/config.yaml`, and a key x flow x size test.
 - One patch version bump.
 
 ### Out of Scope
@@ -101,3 +112,5 @@ It is opt-in (`SPECCLAW_INFOSEC_EVALS=1`) and runs nightly, because it spends mo
 - Should a `BLOCK` eventually block the PR, as `workflow.code_review_block` does? Left for a follow-up.
 - Decided 2026-11-17: per-task review in build runs only on tasks that touch an entry point.
 - Which model? Proposed `models.review`, the same as `code-reviewer`.
+- (2026-12-08) Should the missing-key warning print every time or once per session?
+- (2026-12-08) Can lean build read the task list inside `change.md` to find entry-point tasks?

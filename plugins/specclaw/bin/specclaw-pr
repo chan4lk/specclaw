@@ -854,7 +854,7 @@ main() {
 
   # Step 7-pre2: the security gate (change 072). An unwaived [BLOCK] in
   # security-report.md, or no report at all, warns — and stops the PR when
-  # workflow.security_review_block is true. A missing security_review key means on.
+  # workflow.security_review_block is true. Only an explicit security_review: true runs it; a missing key is off.
   local sec_gate="${SCRIPT_DIR}/specclaw-security-gate"
   # One reader for both switches: any YAML spelling of true/false; unset takes the default; anything else
   # is a config error, never a silent fall back (a security control must not default open).
@@ -869,7 +869,10 @@ main() {
     esac
   }
   local sec_review sec_block
-  sec_review="$(sec_bool workflow.security_review true)" || exit 1
+  sec_review="$(sec_bool workflow.security_review false)" || exit 1
+  if [[ -z "$(yaml_val "$CONFIG_FILE" workflow.security_review)" ]]; then
+    warn "workflow.security_review is not set, so the InfoSec review is off. Set it to true in .specclaw/config.yaml to turn it on."
+  fi
   sec_block="$(sec_bool workflow.security_review_block false)" || exit 1
   if [[ "$sec_review" == "true" ]]; then
     local sec_out sec_rc=0 sec_msg

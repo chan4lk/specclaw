@@ -12,7 +12,7 @@
 | Spec | ✅ Done |  |
 | Design | - | - |
 | Tasks | ✅ Done |  |
-| Build | ✅ Done | 9/9 tasks |
+| Build | 🔨 In-progress | 9/13 tasks — reopened 2026-12-08: trigger rules (T10-T13) |
 | Verify | ✅ Done | PASS |
 
 ## Task Progress
