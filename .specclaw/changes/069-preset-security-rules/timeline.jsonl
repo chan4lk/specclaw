@@ -19,3 +19,5 @@
 {"ev":"stop","span":"W3","at":"2026-11-12T10:17:54Z","ts":1794478675,"status":"ok"}
 {"ev":"start","span":"verify-1794479541","kind":"phase","label":"verify","at":"2026-11-12T10:32:21Z","ts":1794479541}
 {"ev":"stop","span":"verify","at":"2026-11-12T10:36:39Z","ts":1794479799,"status":"ok"}
+{"ev":"start","span":"verify-1796725144","kind":"phase","label":"verify","at":"2026-12-08T10:19:05Z","ts":1796725145}
+{"ev":"start","span":"verify-1796726066","kind":"phase","label":"verify","at":"2026-12-08T10:34:27Z","ts":1796726067}

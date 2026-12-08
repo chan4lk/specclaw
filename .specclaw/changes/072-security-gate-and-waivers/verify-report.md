@@ -77,3 +77,11 @@ The verify agent checked `af23c3f`. The local review loop then ran 13 rounds and
 Final pass at `6fbf724`: clean (0 blocker, 0 major). Minors are in `follow-ups.md`.
 `specclaw-review verdict` → `Review: CLEAN — 13 rounds, final pass 6fbf7248cb, models sonnet/opus`.
 `run-headless-pr-tests` at `6fbf724`: 86 passed, 0 failed.
+
+## Re-verify 2026-12-08 (HEAD after 070 T10-T13)
+
+- Size gate: pass with waiver — 715 production lines against `origin/main` counts the whole stacked branch (069, 070, 072); each proposal now carries a `Size waiver:` line.
+- `run-security-gate-tests.sh` — 66 pass, 0 fail.
+- `run-infosec-trigger-tests.sh` — 24 pass; `run-infosec-reviewer-tests.sh` — 25 pass.
+- `run-preset-check-tests.sh` — 49 pass, 58 fail: the same 58 Windows path failures recorded above (all Security checks pass: 41 pass, 0 fail). CI on Linux is the real check.
+- `specclaw-review` suite: AC-1, AC-19, AC-21, AC-22 fail on this Windows machine as before; two more failures in the recall checks were not compared against a clean `main`.

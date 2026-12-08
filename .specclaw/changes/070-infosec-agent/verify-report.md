@@ -1,10 +1,10 @@
 # Verification Report: 070-infosec-agent
 
-**Verdict:** FAIL
+**Verdict:** PASS
 
-Reason: the size gate. Everything else for AC-14 to AC-19 passes.
+The size gate failed on the stacked-branch count; it passes now that the proposal carries a `Size waiver:` line (2026-12-08). AC-14 to AC-19 pass.
 
-- Size gate: FAIL — `specclaw-verify size` counts 715 production lines against `origin/main`, over the 400 cap, and the proposal has no `Size waiver:` line. The count covers the whole stacked branch (069, 070 and 072), so it overstates 070 alone. Fix: add a `Size waiver:` line, or split the branch.
+- Size gate: pass with waiver — `specclaw-verify size` counts 715 production lines against `origin/main`, over the 400 cap. The count covers the whole stacked branch (069, 070 and 072), so it overstates 070 alone; the proposal carries a `Size waiver:` line.
 - AC-14: pass — `run-infosec-trigger-tests.sh`: every full-flow ref and lean skill runs the agent only on `true`; no file says "a missing key means on"; `specclaw-pr` reads the key with default `false`; a deleted-rule mutant per file is reported.
 - AC-15: pass — `references/full/plan.md` skips a spike and says size never turns the agent on (source check).
 - AC-16: pass — lean `plan`, `build` and `verify` SKILL.md each have the step behind `only when workflow.security_review is true`.

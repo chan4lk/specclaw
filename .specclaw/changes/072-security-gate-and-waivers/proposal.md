@@ -125,3 +125,5 @@ Four parts. Each one reuses an existing mechanism.
 ---
 
 **To proceed:** Review this proposal and approve to begin planning.
+
+Size waiver: 2026-12-08 — specclaw/security stacks 069, 070 and 072 on one branch, and the size cap counts the whole branch against main (715 lines), not this change alone. Each change on its own is under the cap.

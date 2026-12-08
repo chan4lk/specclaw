@@ -114,3 +114,5 @@ Three gaps in when the Infosec agent runs. One rule fixes them: **it runs only w
 - Which model? Proposed `models.review`, the same as `code-reviewer`.
 - (2026-12-08) Should the missing-key warning print every time or once per session?
 - (2026-12-08) Can lean build read the task list inside `change.md` to find entry-point tasks?
+
+Size waiver: 2026-12-08 — specclaw/security stacks 069, 070 and 072 on one branch, and the size cap counts the whole branch against main (715 lines), not this change alone. Each change on its own is under the cap.

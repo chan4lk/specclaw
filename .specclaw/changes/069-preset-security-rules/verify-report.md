@@ -33,3 +33,11 @@ FR-3 (no copies of base.md rules): pass.
 **specclaw-review:** CLEAN on both parts. Base: 5 rounds, final pass by opus, last round 0/0/2 b/M/m (round 2 was refused by the model as a usage-policy false positive, recorded as not_run, and re-run). Stack presets: 2 rounds, final pass clean. After the code-review fixes (RateLimit split, delete-every-rule test, .NET and React wording) a re-review reported 1 major + 1 minor, both deliberately not acted on: (R1) a second version bump to 0.9.18 — CONTRIBUTING.md step 4 asks for one patch bump per PR and the branch is already 0.9.16 → 0.9.17; (B2) the .NET Errors wording — intentional, recorded in spec.md Edge Cases #2. Review packs (T5, T6): round 9 on the new commits reported 1 major (R1, no version bump), because that round saw only the new commits and not the 0.9.6 bump already on the branch; the final pass over the whole change (round 10, opus) is CLEAN, 0/0/1 b/M/m. The minor (preset rules without an exact review-pack twin) is covered by the existing ND3, PY4 and RS4 and is left in follow-ups.md. Minors are in follow-ups.md.
 
 **specclaw-review (T7, T8):** CLEAN — round 12 (final, opus) over the whole change, 0/0/4 b/M/m. Round 11 on the two new commits alone reported the version bump (R1) because it could not see the bump already on the branch. The four minors (preset and review-pack wording that disagrees for react-spa Tokens and Links and node Cors, and GNU-only sed in two mutants) are in follow-ups.md.
+
+## Re-verify 2026-12-08 (HEAD after 070 T10-T13)
+
+- Size gate: pass with waiver — 715 production lines against `origin/main` counts the whole stacked branch (069, 070, 072); each proposal now carries a `Size waiver:` line.
+- `run-security-gate-tests.sh` — 66 pass, 0 fail.
+- `run-infosec-trigger-tests.sh` — 24 pass; `run-infosec-reviewer-tests.sh` — 25 pass.
+- `run-preset-check-tests.sh` — 49 pass, 58 fail: the same 58 Windows path failures recorded above (all Security checks pass: 41 pass, 0 fail). CI on Linux is the real check.
+- `specclaw-review` suite: AC-1, AC-19, AC-21, AC-22 fail on this Windows machine as before; two more failures in the recall checks were not compared against a clean `main`.

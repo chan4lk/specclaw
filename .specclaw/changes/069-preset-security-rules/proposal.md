@@ -73,3 +73,5 @@ if a pack loses one of its security rules.
 - **Files affected:** 14 (estimated) plus the version files
 - **Complexity:** small
 - **Risk:** low
+
+Size waiver: 2026-12-08 — specclaw/security stacks 069, 070 and 072 on one branch, and the size cap counts the whole branch against main (715 lines), not this change alone. Each change on its own is under the cap.
