@@ -106,7 +106,7 @@ Write the agent, wire it into verify behind an off-by-default flag, guard it wit
   - Context: 30000
   - Notes: replace "a missing key means on" with "only `true` runs"; spike skips; size never overrides the flag.
 
-- [ ] `T12` — Lean flow: plan, build and verify steps (AC-16, AC-17)
+- [x] `T12` — Lean flow: plan, build and verify steps (AC-16, AC-17)
   - Files: plugins/specclaw/skills/plan/SKILL.md, plugins/specclaw/skills/build/SKILL.md, plugins/specclaw/skills/verify/SKILL.md
   - Estimate: medium
   - Kind: docs
@@ -114,7 +114,7 @@ Write the agent, wire it into verify behind an off-by-default flag, guard it wit
   - Context: 40000
   - Notes: same three points and files as full; lean verify writes the verdict under `## Verify`; keep descriptions within the lint rules; check `specclaw-pr` gate also covers lean.
 
-- [ ] `T13` — Key x flow x size test; register in CI; bump version (AC-14 to AC-19)
+- [x] `T13` — Key x flow x size test; register in CI; bump version (AC-14 to AC-19)
   - Files: plugins/specclaw/tests/run-infosec-trigger-tests.sh, .github/workflows/ci.yml
   - Estimate: medium
   - Kind: test
