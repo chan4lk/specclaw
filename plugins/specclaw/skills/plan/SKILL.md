@@ -15,3 +15,5 @@ description: Use when a proposal is approved and needs its tasks and acceptance 
    - an optional `Depends:` line
 4. Write no other file. Run `specclaw-set-phase .specclaw <change> tasks done`, then `specclaw-update-status .specclaw`. If `specclaw-gh-sync` is on PATH and `github.sync: true`, run `specclaw-gh-sync update .specclaw <change>`; skip silently otherwise.
 5. Show the task list and the next step, `/specclaw:build`.
+
+5b. If `teach.enabled`: `references/full/plan.md` → Teaching mode.

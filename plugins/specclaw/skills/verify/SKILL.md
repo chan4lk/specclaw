@@ -23,3 +23,5 @@ description: Use when a build is finished and the user asks whether it is done o
    - one `- AC-n: pass|fail — <evidence>` line per criterion
    - the commands run and the screenshot paths
 5. `specclaw-set-phase .specclaw <change> verify done` (or `failed`), then `specclaw-update-status .specclaw`. On PASS, the next step is `/specclaw:pr`. On FAIL, fix with `/specclaw:build` and re-verify.
+
+2b. If `teach.enabled`: `references/full/verify.md` → Teaching mode.

@@ -18,3 +18,5 @@ A lean change is one page plus a visible mock edit, approved before any code exi
 4. Fill **Mock Delta**: what changed on screen, plus the anchor link.
 5. Present `change.md` and tell the user to open `.specclaw/mock/index.html#<change>`. **Stop until they approve.**
 6. On approval: `specclaw-set-phase .specclaw <change> proposal approved`, then `specclaw-update-status .specclaw`. If `specclaw-gh-sync` is on PATH and `github.sync: true`, run `specclaw-gh-sync create .specclaw <change>`; skip silently otherwise.
+
+7. If `teach.enabled`: `references/full/propose.md` → Teaching mode.

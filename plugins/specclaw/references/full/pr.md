@@ -74,3 +74,14 @@ Create a GitHub PR for a verified change. Requires `verify-report.md` (build + v
 6. Report the PR URL to the user.
 
 **CI outer loop (if `loop.ci_gate: true`):** once the PR branch is pushed, the CI tier of `/specclaw-extras:loop` (Step 3 / `specclaw-loop ci-poll`) polls GitHub Actions checks and iterates fixes until they are green, or `loop.ci_max_iterations` / `loop.ci_timeout_seconds` halts and escalates. This is a cross-reference only — PR creation above is unchanged, and nothing extra runs when `loop.ci_gate` is false.
+
+## Teaching mode (if `teach.enabled: true`)
+
+Check with `specclaw-teach .specclaw status`. When enabled, run the **debrief before opening the PR**:
+
+1. **What was built** — component map, one line each, flagging pure plumbing so attention isn't wasted.
+2. **Every decision**, in a table where the *costs us* column is mandatory: decision | chose | alternatives | why | costs us | reversibility | forced by the spec?
+3. **If you built this from scratch** — the *order*, and the decision faced at each step. Not the code. Plus what you'd do differently in production, and what was deliberately left out.
+4. **Two questions:** *"Explain to a sceptical reviewer why we <key decision>, when they think <obvious alternative> is better."* and **"Which decision above do you think is wrong or over-engineered?"** If they say "none", push once — there is always a weakest one.
+
+Log it: `specclaw-teach .specclaw <change> log debrief "<summary>"`. The debrief, not the code, is the deliverable of teaching mode.

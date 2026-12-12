@@ -282,3 +282,14 @@ a PR URL is how a hand-rolled `gh pr create` gets normalised. If a PR is wanted,
 - **Fail-fast on dependencies** — if a task fails, all dependents are immediately marked failed.
 - **Agent guardrails** — every coding agent is auto-prepended four behavioral rules (Think Before Coding, Simplicity First, Surgical Changes, Goal-Driven Execution), vendored verbatim from Andrej Karpathy's CLAUDE.md. See `references/agent-guardrails.md`. Injection happens inside `specclaw-build-context`; no config flag.
 - **Loop-aware** — when `loop.enabled: true` (the default), this build is one turn of the autonomous loop driven by `/specclaw-extras:loop`, which re-runs verify+review and fixes the smallest diff until every gate is green or a guardrail halts. Build produces the first implementation; the loop remediates it. When `loop.enabled: false`, build behaves single-pass exactly as documented above — no loop, no extra files.
+
+## Teaching mode (if `teach.enabled: true`)
+
+Check with `specclaw-teach .specclaw status`. When enabled with `gate_builds: true`, before each wave that uses a technology the learner profile rates **a** or **b**:
+
+1. **Gate** — state where they are in one line, offer a 3-minute concept brief, offer a quick PoC or straight-in, and ask for the **one decision** this wave needs (with a recommendation and what it costs). Then stop.
+2. **Build** at full speed with no narration. Fix your own bugs — do not walk the user through debugging.
+3. **After the wave**, give exactly **one** verify command, with what they should see and what it means.
+4. Log briefs given: `specclaw-teach .specclaw <change> log brief "<topic and key points>"`.
+
+Generate briefs from the recipe in `references/teaching-mode.md` — there is deliberately no cheatsheet library. Cache each at `.specclaw/knowledge/briefs/<topic>.md`. Never ask the user to type code "to learn"; ask them to decide, predict, or explain.

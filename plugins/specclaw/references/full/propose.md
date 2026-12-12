@@ -98,3 +98,13 @@ Create a new proposal for a change.
 10. **Once the user approves the proposal**, record the phase *and the size*: `specclaw-set-phase .specclaw <change-name> proposal approved --size <spike|bounded|architectural>`. If the operator overrode the classification in their approval reply, that is the size that gets recorded. A change recorded with no size reads as `architectural` everywhere — today's behaviour — so omitting the flag costs ceremony, never correctness. `specclaw-set-phase` is the only writer of phase state — it records `state.json`, upserts the Proposal row in `status.md`, and flips the `**Status:**` header of `proposal.md` to `✅ Approved`. Never hand-edit those rows or that header. Until approval the template's `🟡 Draft` row and header stand. Then run `specclaw-update-status .specclaw`, so the dashboard stops saying Draft.
 
 Do not proceed to `/specclaw:plan` until the user has approved the proposal.
+
+## Teaching mode (if `teach.enabled: true`)
+
+Check with `specclaw-teach .specclaw status`. When enabled, after presenting the proposal:
+
+1. Show a **stack table** of every technology this change touches — libraries included, not just categories (`kafka` and `kafkajs` are different things to know) — with what each is for *in this project* and where it appears. Mark which parts are learning surface versus plumbing.
+2. Ask for the user's level on **every row**: **(a)** never used it, **(b)** theory only, **(c)** shipped with it, **(d)** deep — via `AskUserQuestion`, batched 4 at a time in first-needed order. Record each: `specclaw-teach .specclaw level <tech> <a|b|c|d> self`. Being asked is not overhead — it's how the user sees the surface area of the work.
+3. Spot-check every (c)/(d) claim with one specific question and correct it silently if it doesn't hold.
+
+Never assume a level in either direction. Protocol: `references/teaching-mode.md`.

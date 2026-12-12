@@ -85,6 +85,62 @@ Change 001 draws the whole app at low fidelity. Each later change edits only its
 
 Scripts in each plugin's `bin/` are on PATH while the plugin is installed. They read and write `.specclaw/` in your project and nothing inside the plugin install.
 
+## Teaching mode (optional)
+
+Off by default. When enabled, the lifecycle **explains while it builds** — for onboarding, upskilling,
+or an unfamiliar stack. Companion to `/specclaw:learn`: that one records what the *machine* learned
+(spec gaps, patterns); this one records what the *human* learned.
+
+```bash
+/specclaw:teach          # assess, show the plan, suggest how to start
+```
+
+Enable it in `.specclaw/config.yaml`:
+
+```yaml
+teach:
+  enabled: true
+  depth: "brief"      # minimal | brief | full
+  gate_builds: true
+```
+
+A bare `/specclaw:teach` runs five steps:
+
+1. **Show the whole stack** the change touches, as a table — libraries included, not just categories,
+   with what each is for *in this project*
+2. **Ask your level on every row** — (a) never used it / (b) theory only / (c) shipped with it /
+   (d) deep — spot-checking (c)/(d) claims and correcting silently
+3. **Show the level map back**, with what each level means for where your time goes
+4. **Generate `knowledge/learning-plan.md`** — separate Learn (briefs, each tied to the task that
+   needs it), Explain (decisions that are yours), PoC, and Implementation sections
+5. **Suggest one concrete opening move**
+
+Then each phase gains teaching behaviour:
+
+| Phase | With teach mode |
+|-------|-----------------|
+| `propose` | Names the stack, asks your level per technology |
+| `plan` | Design decisions become 2–4 scored options with costs; **you** choose, your reason is recorded verbatim in `design.md` |
+| `build` | Gates each wave using an unfamiliar technology — a 3-minute brief, then one decision, then it builds without narration |
+| `verify` | Asks for a prediction before revealing numbers (`depth: full`) |
+| `pr` | Debriefs: every decision with alternatives and **what it cost**, and how you'd build it from scratch |
+
+Two principles it enforces: **you make the decisions, the agent writes the code** — hand-typing
+boilerplate teaches nothing, choosing between designs with the costs visible is the skill. And **one
+artifact at a time** — documents are written at the step that needs them, never as a reading pile up
+front, and every reply ends with exactly one next action.
+
+**Syllabus guide (opt-in).** After the level map, teaching mode offers once to write a syllabus:
+one chapter per concept you rated (a) or (b), each with a Mermaid diagram, worked examples,
+common mistakes, self-check questions, and articles and videos verified in that session. It goes
+to `docs/syllabus/` (`teach.syllabus_dir`), ready for GitHub Pages or any docs site.
+`teach.syllabus: ask | always | never`; run `/specclaw:teach syllabus` to regenerate it.
+
+**No cheatsheet library by design.** Concept briefs are generated from the recipe in
+`references/teaching-mode.md` and cached per project under `.specclaw/knowledge/briefs/`. A file per
+technology is a coverage promise no plugin can keep, and static files go stale while model knowledge
+does not.
+
 ## Repository
 
 This repo is the `chan4lk` marketplace: `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json` list the four plugins under `plugins/`. Each plugin has `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, `skills/`, `bin/` and `tests/`. CI runs every `tests/run-*-tests.sh` suite and the shellcheck gate.

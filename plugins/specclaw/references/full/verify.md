@@ -188,3 +188,17 @@ When `loop.enabled: false`, remediation is manual. If verdict is FAIL or PARTIAL
 1. List the failed acceptance criteria.
 2. Suggest creating remediation tasks targeting the gaps.
 3. The user can re-plan just the failed criteria or manually fix and re-verify.
+
+## Teaching mode (if `teach.enabled: true`)
+
+Check with `specclaw-teach .specclaw status`. When `depth: full`, ask for a **prediction before revealing any number**:
+
+> "Sustained 150 rps across 4 shards — what p95 do you expect?"
+
+Then compare explicitly and log it:
+
+```bash
+specclaw-teach .specclaw <change> log prediction "Predicted <x>; measured <y>; gap = <cause>"
+```
+
+A wrong prediction is the most valuable event in the change — it marks exactly where the user's mental model diverges from the system. It costs fifteen seconds; never skip it to save time.
