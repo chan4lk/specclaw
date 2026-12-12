@@ -8,6 +8,6 @@
     "spec": {"status":"done","at":"2026-11-12T10:00:15Z"},
     "tasks": {"status":"done","at":"2026-11-12T10:00:17Z"},
     "build": {"status":"done","at":"2026-11-16T12:26:35Z","tasks":{"done":8,"total":8,"failed":0}},
-    "verify": {"status":"done","at":"2026-12-08T11:54:38Z","verdict":"PASS"}
+    "verify": {"status":"done","at":"2026-12-12T05:45:04Z","verdict":"PASS"}
   }
 }

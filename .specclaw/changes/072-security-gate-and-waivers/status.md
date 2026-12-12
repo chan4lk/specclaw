@@ -13,7 +13,7 @@
 | Design | ⏳ Pending |  |
 | Tasks | ✅ Done |  |
 | Build | ✅ Done | 7/7 tasks |
-| Verify | ✅ Done | PASS |
+| Verify | ✅ Done | PASS — re-verified after rebase onto main |
 | PR | ✅ Raised | https://github.com/chan4lk/specclaw/pull/136 |
 
 ## Task Progress

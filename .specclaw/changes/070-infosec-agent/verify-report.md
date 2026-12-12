@@ -27,3 +27,12 @@ The size gate failed on the stacked-branch count; it passes now that the proposa
 - The full test suite and `run-headless-pr-tests.sh` (no result on this Windows machine); CI on Linux is the real check.
 - A live lean run of the agent. Lean was checked by reading the files.
 - No `test_command` is set in `config.yaml`, so `collect` ran no test command.
+
+## Re-verify 2026-12-12 (after the rebase onto chan4lk/main, HEAD 110e9f1)
+
+- Size gate: pass with waiver — 780 production lines against the base counts the whole stacked branch (069, 070, 072); each proposal carries a `Size waiver:` line.
+- `run-preset-check-tests.sh` — 104 pass, 0 fail (upstream's Windows portability fix removed the earlier 58 path failures).
+- `run-build-context-security-tests.sh` — 24 pass; `run-infosec-eval-cases-tests.sh` — 27 pass; `run-security-gate-tests.sh`, `run-infosec-reviewer-tests.sh`, `run-infosec-trigger-tests.sh`, `run-lean-flow-tests.sh` — all pass; description lint — no new offences.
+- `specclaw-review` suite: 10 failures on this Windows machine, the same 10 on plain `chan4lk/main`, so none come from this branch.
+- `specclaw-preset-check .`: 126 violations repo-wide, exit 1. One is in this branch: a comment in the eval sample `tests/evals/infosec/otp-attempts/fixed.js`. It was already there before the rebase and is left as is, since it is sample code the evals read.
+- Not run: ShellCheck (not installed here) and a live lean-flow run of the agent.
