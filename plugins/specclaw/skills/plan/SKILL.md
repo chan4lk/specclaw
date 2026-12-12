@@ -8,6 +8,7 @@ description: Use when a proposal is approved and needs its tasks and acceptance 
 
 1. `specclaw-validate-change .specclaw <change> plan`. Stop if it fails.
 2. Read `change.md` and the mock section for this change. Read only the code the tasks will touch.
+2b. InfoSec: only when `workflow.security_review` is `true`, see `references/infosec-lean.md`.
 3. Under `## Tasks` in `change.md`, add the fewest tasks that deliver every AC, in order: **UI first** (the real screen matching the mock), then backend, then integration. Use the task-line format:
    - a `- [ ]` checkbox, the backticked id `T1`, an em dash, and the title naming the ACs it delivers
    - an indented `Files:` line listing paths
