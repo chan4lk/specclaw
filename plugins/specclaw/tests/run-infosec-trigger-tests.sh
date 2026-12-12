@@ -19,9 +19,7 @@ RULES=(
   "references/full/plan.md|Run this step only when it is \`true\`"
   "references/full/build.md|only when \`workflow.security_review\` is \`true\`"
   "references/full/verify.md|Run this step only when it is \`true\`"
-  "skills/plan/SKILL.md|only when \`workflow.security_review\` is \`true\`"
-  "skills/build/SKILL.md|only when \`workflow.security_review\` is \`true\`"
-  "skills/verify/SKILL.md|only when \`workflow.security_review\` is \`true\`"
+  "references/infosec-lean.md|only when \`workflow.security_review\` is \`true\`"
 )
 
 for row in "${RULES[@]}"; do
@@ -37,7 +35,11 @@ check "AC-15 plan skips a spike and says size never turns it on" 'grep -q "Size:
 check "AC-14 specclaw-pr reads security_review with default false" 'grep -qF "sec_bool workflow.security_review false" "$PLUGIN_DIR/bin/specclaw-pr"'
 check "AC-18 specclaw-pr warns when the key is missing" 'grep -qF "workflow.security_review is not set" "$PLUGIN_DIR/bin/specclaw-pr"'
 check "AC-18 the config template seeds security_review: true" 'grep -qE "^  security_review: true( |$)" "$PLUGIN_DIR/templates/config.yaml"'
-check "AC-17 lean verify records the security gate under ## Verify" 'grep -qF "specclaw-security-gate" "$PLUGIN_DIR/skills/verify/SKILL.md" && grep -qF "## Verify" "$PLUGIN_DIR/skills/verify/SKILL.md"'
+for v in plan build verify; do
+  check "AC-16 lean $v skill points to the infosec reference" 'grep -qF "references/infosec-lean.md" "$PLUGIN_DIR/skills/$v/SKILL.md"'
+done
+check "AC-16 the lean reference covers plan, build and verify" 'grep -q "^## Plan" "$PLUGIN_DIR/references/infosec-lean.md" && grep -q "^## Build" "$PLUGIN_DIR/references/infosec-lean.md" && grep -q "^## Verify" "$PLUGIN_DIR/references/infosec-lean.md"'
+check "AC-17 lean verify records the security gate under ## Verify" 'grep -qF "specclaw-security-gate" "$PLUGIN_DIR/references/infosec-lean.md" && grep -qF "under \`## Verify\`" "$PLUGIN_DIR/references/infosec-lean.md"'
 check "AC-19 CI registers this suite" 'grep -q "run-infosec-trigger-tests.sh" "$PLUGIN_DIR/../../.github/workflows/ci.yml"'
 
 if [ "$FAILS" -gt 0 ]; then echo "$FAILS check(s) failed"; exit 1; fi
