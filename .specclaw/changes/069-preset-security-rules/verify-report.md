@@ -50,3 +50,5 @@ FR-3 (no copies of base.md rules): pass.
 - `specclaw-review` suite: 10 failures on this Windows machine, the same 10 on plain `chan4lk/main`, so none come from this branch.
 - `specclaw-preset-check .`: 126 violations repo-wide, exit 1. One is in this branch: a comment in the eval sample `tests/evals/infosec/otp-attempts/fixed.js`. It was already there before the rebase and is left as is, since it is sample code the evals read.
 - Not run: ShellCheck (not installed here) and a live lean-flow run of the agent.
+
+- Re-verify after `9aa2b43` (lean build skill trimmed 6 words so CI's word count stays under 300): `run-lean-flow-tests.sh`, `run-infosec-trigger-tests.sh` and description lint pass; no other code changed.
