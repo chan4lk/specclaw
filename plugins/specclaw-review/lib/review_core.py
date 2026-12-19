@@ -730,7 +730,12 @@ def _run_tests(cfg, sha, tests, cmd):
 
 
 def fix_proof(cfg, base):
-    """Do the tests added or changed since `base` fail there and pass on HEAD? Never a silent pass."""
+    """Do the tests added or changed since `base` fail on the pre-fix code and pass on HEAD? Never a silent pass.
+
+    The pre-fix code is `base`'s when the fix changed code. A test-only fix (a test gap the reviewer found)
+    guards code the change wrote before `base`, so its tests run on the code before the change: the
+    merge-base with the base branch. The commit they ran on is recorded as `against`.
+    """
     rec = {"base": base, "tests": [], "status": "not_proven"}
 
     def no(reason):
@@ -739,22 +744,29 @@ def fix_proof(cfg, base):
     cmd = str(cfg.get("test_command", "") or "")
     if not cmd:
         return no("no review.test_command configured, so no test could prove the fix")
+    pats = cfg.lst("test_paths") or DEFAULT_TEST_PATHS
+
+    def is_test(f):
+        return f.strip() and not is_skip(cfg, f) and any(glob_match(f, p) for p in pats)
     try:
         changed = git(cfg.root, "diff", "--name-only", "--no-renames", "--diff-filter=AM", f"{base}..HEAD").splitlines()
+        code_fix = any(not is_skip(cfg, f) and not is_test(f) for f in changed_files(cfg, base))
+        at = base if code_fix else git(cfg.root, "merge-base", base_ref(cfg), "HEAD").strip()
     except ReviewError as e:
         return no(f"the pre-fix commit {base[:10]} cannot be read: {e}")
-    pats = cfg.lst("test_paths") or DEFAULT_TEST_PATHS
-    rec["tests"] = [f for f in changed if f.strip() and not is_skip(cfg, f) and any(glob_match(f, p) for p in pats)]
+    rec["against"] = at
+    rec["tests"] = [f for f in changed if is_test(f)]
     if not rec["tests"]:
         return no(f"no test file added or changed since the pre-fix commit {base[:10]}")
+    where = f"the pre-fix commit {at[:10]}" if code_fix else f"{at[:10]}, the code before the change (a test-only fix)"
     # HEAD first: tests that cannot pass here (a broken environment) prove nothing by failing on the base.
     code, err = _run_tests(cfg, head(cfg.root), rec["tests"], cmd)
     if err or code != 0:
         return no(err or f"the changed tests fail on HEAD (exit {code})")
-    code, err = _run_tests(cfg, base, rec["tests"], cmd)
+    code, err = _run_tests(cfg, at, rec["tests"], cmd)
     if err or code == 0:
-        return no(err or f"the changed tests pass on the pre-fix commit {base[:10]}, so none proves the fix")
-    rec.update(status="proven", reason=f"{len(rec['tests'])} test file(s) fail on {base[:10]} and pass on HEAD")
+        return no(err or f"the changed tests pass on {where}, so none proves the fix")
+    rec.update(status="proven", reason=f"{len(rec['tests'])} test file(s) fail on {where} and pass on HEAD")
     return rec
 
 

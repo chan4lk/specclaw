@@ -367,6 +367,23 @@ H2="$(git rev-parse HEAD)"
 mkdir -p tests && echo 'grep -q "a + 2" a.py' > tests/check_fix.sh && git add -A && git commit -qm "test"
 "$SR" run --change "$CH" --since "$H2" >/dev/null; rc=$?
 check "AC-6 a test added a round later is checked against the first pre-fix commit" '[ "$rc" = 0 ] && [ "$(proof 3 status)" = proven ] && [ "$(proof 3 base)" = "$H1" ]'
+
+# A test-only round after a proven one: round 1's fix changed the code, round 2 proved it and found a
+# test gap, round 3 changes only the test. Its pre-fix commit already holds the code fix, so the test
+# is run on the code before the change instead.
+fptestonly() {  # $1 repo, $2 the test round 3 writes; leaves round 3's rc in $rc
+  fpround "$1" "sh {files}"
+  mkdir -p tests && echo 'grep -q "a + 2" a.py' > tests/check_fix.sh && fix
+  out_json '[{"severity":"major","rule":"B2","file":"tests/check_fix.sh","line":1,"message":"weak test","scenario":"s","in_delta":true}]'
+  "$SR" run --change "$CH" --since "$H1" >/dev/null; H2="$(git rev-parse HEAD)"
+  echo "$2" > tests/check_fix.sh && git commit -qam "test only"
+  out_json '[]'; "$SR" run --change "$CH" --since "$H2" >/dev/null; rc=$?
+}
+fptestonly "$TMP/fpt1" 'grep -qx "    return a + 2" a.py'
+check "fix proof: a test-only round is proven on the code before the change" '[ "$(proof 2 status)" = proven ] && [ "$rc" = 0 ] && [ "$(proof 3 status)" = proven ] && [ "$(proof 3 base)" = "$H2" ] && [ "$(proof 3 against)" = "$(git merge-base main HEAD)" ] && [ "$(carried 3)" = 0 ]'
+fptestonly "$TMP/fpt2" 'grep -q "return a" a.py'
+check "fix proof: a test-only round whose test passes before the change too is not proven" '[ "$rc" = 1 ] && [ "$(proof 3 status)" = not_proven ] && [ "$(carried 3)" = 1 ]'
+
 fpround "$TMP/fp5" "sh {files}"
 fix; out_json '[]'; "$SR" run --change "$CH" --since "$H1" >/dev/null
 "$SR" run --change "$CH" --final >/dev/null; rc=$?
