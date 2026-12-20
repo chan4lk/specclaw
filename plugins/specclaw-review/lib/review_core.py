@@ -317,20 +317,41 @@ def diff_text(cfg, files, since=None):
 
 SYMBOL_RES = [re.compile(p) for p in (
     r"\bdef\s+([A-Za-z_]\w{3,})", r"\bclass\s+([A-Za-z_]\w{3,})", r"\bfunction\s+([A-Za-z_]\w{3,})",
-    r"\b(?:const|let|var)\s+([A-Za-z_]\w{3,})\s*=", r"\b(?:func|fn)\s+([A-Za-z_]\w{3,})",
+    r"\b(?:const|let|var)\s+([A-Za-z_]\w{3,})\s*=", r"\b(?:func|fn)\s+(?!func\b)([A-Za-z_]\w{3,})",
     r"\b(?:public|private|internal|protected)\s[^=;(]*?\b([A-Za-z_]\w{3,})\s*\(")]
+# //, # or /* at the start or after a space, or a line opening with * (a block comment's body).
+# ponytail: line-based, so text inside a multi-line docstring still counts as code.
+COMMENT_RE = re.compile(r"(?:^|\s)(?://|#|/\*)|^\s*\*(?:\s|/|$)")
+LOCAL_RE = re.compile(r"^\s+(?:const|let|var)\s")   # an indented binding: local, no other file can name it
+
+
+def _code(text):
+    """The line up to its comment."""
+    m = COMMENT_RE.search(text)
+    return text[:m.start()] if m else text
+
+
+def _defined(text):
+    code = _code(text)
+    return [] if LOCAL_RE.match(code) else [m for rx in SYMBOL_RES for m in rx.findall(code)]
 
 
 def changed_symbols(diff):
-    names = []
+    """Names an added or removed line defines, and the function each changed line sits in.
+
+    Context lines only say which function a change is in; their own definitions are neighbours.
+    """
+    names, enclosing = [], []
     for ln in diff.splitlines():
         if ln.startswith(("+++", "---")):
             continue
-        if ln.startswith(("+", "-", "@@", " ")):
-            for rx in SYMBOL_RES:
-                for m in rx.findall(ln):
-                    if m not in names:
-                        names.append(m)
+        if ln.startswith("@@"):
+            enclosing = _defined(ln.split("@@", 2)[-1])
+        elif ln.startswith(" "):
+            enclosing = _defined(ln[1:]) or enclosing
+        elif ln.startswith(("+", "-")):
+            enclosing = _defined(ln[1:]) or enclosing
+            names += [m for m in enclosing if m not in names]
     return names
 
 
@@ -339,9 +360,10 @@ def impact_set(cfg, diff, changed):
     hits = {}
     for name in changed_symbols(diff)[:40]:
         out = git(cfg.root, "grep", "-n", "-w", "-I", "-F", "-e", name, check=False)
+        word = re.compile(rf"\b{re.escape(name)}\b")
         for ln in out.splitlines():
             path = ln.split(":", 1)[0]
-            if path in changed or is_skip(cfg, path):
+            if path in changed or is_skip(cfg, path) or not word.search(_code(ln.split(":", 2)[-1])):
                 continue
             if path not in hits and len(hits) >= cap:
                 continue
@@ -478,7 +500,12 @@ def build_system(cfg, cls):
 def build_prompt(cfg, diff, impact, prior, final, focus):
     parts = [focus]
     if cfg.get("tools"):
-        parts.append("You may Read/Grep source and design docs for context; do not re-read the rulebook files.")
+        n = max_turns(cfg)
+        parts.append("You may Read/Grep source and design docs for context; do not re-read the rulebook files. "
+                     f"Budget: you have {n} turns and every tool call uses one, parallel calls too; at the limit the "
+                     f"review stops and every finding is lost. Make at most {max(n - 3, 0)} tool calls, then return "
+                     "the JSON. Anything you could not verify within that budget, report as a minor finding whose "
+                     "message starts \"not verified:\" instead of searching further.")
     if prior:
         lines = "\n".join(f"- [{f['severity']} {f.get('rule','')}] {f.get('file')}:{f.get('line')} {f.get('message')}"
                           for f in prior)
@@ -498,10 +525,15 @@ def build_prompt(cfg, diff, impact, prior, final, focus):
     return "\n\n".join(parts)
 
 
+def max_turns(cfg):
+    """The backend's --max-turns; the prompt states the same budget."""
+    return cfg.num("max_turns", 12 if cfg.get("tools") else 1)
+
+
 def backend_argv(cfg, model, system_file):
     """argv for one pass, and whether the system prompt still has to go on stdin."""
     tools = str(cfg.get("tools", "") or "")
-    turns = str(cfg.num("max_turns", 12 if tools else 1))
+    turns = str(max_turns(cfg))
     tmpl = cfg.get("backend")
     if tmpl:
         subs = {"{model}": model, "{tools}": tools, "{max_turns}": turns, "{system_file}": system_file}

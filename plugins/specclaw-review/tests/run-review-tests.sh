@@ -103,6 +103,33 @@ check "AC-6 --since lists the PR's own fix, not the merged base file" 'grep -q "
 out_json '[]'; "$SR" run --change "$CH" --since "$since" >/dev/null
 last="$RD/round-$(find "$RD" -name "round-*.json" | wc -l | tr -d " ").json"
 check "AC-7 impact set lists b.py (calls helper_fn)" 'grep -q "b.py" <<<"$(field "$last" "d[\"impact\"]")"'
+printf '# helper_fn is only named here\nx = 1  # see helper_fn\n' > c.py && git add c.py && git commit -qm comment
+check "AC-7 impact set skips files that name a changed symbol only in comments" 'python3 - "$PLUGIN_DIR/lib" "$PWD" <<"PY"
+import sys; sys.path.insert(0, sys.argv[1]); import review_core as rc
+cfg = rc.Config(sys.argv[2])
+hits = rc.impact_set(cfg, rc.diff_text(cfg, ["a.py"]), {"a.py"})
+assert "b.py" in hits and "c.py" not in hits, hits
+PY'
+check "AC-7 changed symbols: added/removed lines and their enclosing function, not context, locals or comments" 'python3 - "$PLUGIN_DIR/lib" <<"PY"
+import sys; sys.path.insert(0, sys.argv[1]); import review_core as rc
+d = "\n".join([
+    "@@ -1,9 +1,9 @@ func hunkHeader(t *testing.T) {",
+    " func contextOnly(t *testing.T) {",
+    " }",
+    "+func addedFunc(t *testing.T) {",
+    "-def removed_fn(a):",
+    "+\tconst localName = \"x\"",
+    "+\tfn func(name string) error",
+    "+// scripted asks fn first",
+    "+x = 1  # def commented_fn(",
+    " func neighbourAfter(t *testing.T) {",
+    "@@ -40,3 +40,3 @@ func bodyChanged(t *testing.T) {",
+    "-\treturn 1",
+    "+\treturn 2",
+])
+got = rc.changed_symbols(d)
+assert got == ["addedFunc", "removed_fn", "bodyChanged"], got
+PY'
 
 # AC-8: same rule+file open in two earlier rounds → exit 4.
 mkrepo "$TMP/r8"
@@ -264,6 +291,17 @@ assert json.loads(a[a.index("--settings") + 1]) == {"disableAllHooks": True}   #
 a, _ = rc.backend_argv(C({}), "haiku", "/s.md")
 assert rc.parse_block("review:\n  models: { round: opus, final: \"sonnet\" }\n", "review")["models"] == {"round": "opus", "final": "sonnet"}
 assert a[a.index("--tools") + 1] == "" and a[a.index("--max-turns") + 1] == "1"
+PY'
+check "AC-20 the prompt states the turn budget the backend runs with, and to report the unverified as minors" 'python3 - "$PLUGIN_DIR/lib" <<"PY"
+import sys; sys.path.insert(0, sys.argv[1]); import review_core as rc
+class C(rc.Config):
+    def __init__(self, review): self.review = review
+p = rc.build_prompt(C({"tools": "Read,Grep"}), "d", {}, [], True, "x")
+assert "12 turns" in p and "at most 9 tool calls" in p and "not verified:" in p, p
+p = rc.build_prompt(C({"tools": "Read,Grep", "max_turns": 20}), "d", {}, [], True, "x")
+a, _ = rc.backend_argv(C({"tools": "Read,Grep", "max_turns": 20}), "opus", "/s.md")
+assert "20 turns" in p and "at most 17 tool calls" in p and a[a.index("--max-turns") + 1] == "20"
+assert "tool calls" not in rc.build_prompt(C({}), "d", {}, [], True, "x")   # no tools: one turn, no budget to state
 PY'
 check "AC-20 the backend runs with SPECCLAW_NESTED=review, so specclaw's managed hooks stand down" 'python3 - "$PLUGIN_DIR/lib" <<"PY"
 import sys, types; sys.path.insert(0, sys.argv[1]); import review_core as rc
