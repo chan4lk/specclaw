@@ -6,6 +6,9 @@
 #   specclaw-review classify [--since <sha>]           skip | review, and the files
 #   specclaw-review run --change <c> [--since <sha>] [--final]
 #                                                      one round; exit 0 clean, 1 open, 3 not run, 4 escalate
+#   specclaw-review proof --change <c> --failed-on <sha> --passed-on <sha> --tests <f>... --command <cmd> [--command ...]
+#                                                      record a fix proof run elsewhere, for a proof that could not
+#                                                      run here; the next --since round or --final accepts it
 #   specclaw-review verdict --change <c> [--pr-line] [--check-head] [--head <sha>]
 #                                                      exit 0 only when clean + final pass at HEAD
 #                                                      --head: also only when the final pass ran at exactly
@@ -22,6 +25,7 @@
 import argparse
 import json
 import os
+import shlex
 import sys
 
 sys.dont_write_bytecode = True
@@ -40,6 +44,12 @@ def main(argv):
     r.add_argument("--change", required=True)
     r.add_argument("--since")
     r.add_argument("--final", action="store_true")
+    pf = sub.add_parser("proof")
+    pf.add_argument("--change", required=True)
+    pf.add_argument("--failed-on", required=True)
+    pf.add_argument("--passed-on", required=True)
+    pf.add_argument("--tests", nargs="+", required=True)
+    pf.add_argument("--command", dest="commands", action="append", required=True)
     v = sub.add_parser("verdict")
     v.add_argument("--change", required=True)
     v.add_argument("--pr-line", action="store_true")
@@ -80,12 +90,21 @@ def main(argv):
             proof = rec.get("fix_proof")
             if proof:
                 print(f"  fix-proof ({proof.get('mode', 'block')}): {rc.proof_note(proof) or 'proven: ' + proof['reason']}")
+                if proof["status"] == "not_proven" and proof.get("tests"):
+                    print(f"  not disproven: once the tests fail on {proof['against'][:10]} and pass on the fix where they "
+                          f"can run, record it: specclaw-review proof --change {shlex.quote(a.change)} --failed-on "
+                          f"{proof['against']} --passed-on {rec['head']} --tests {shlex.join(proof['tests'])} "
+                          "--command '<what ran>'")
             for f in rec["findings"]:
                 tag = " (pre-existing)" if f.get("pre_existing") else f" (carried: {f['carried']})" if f.get("carried") else ""
                 print(f"  {f['severity']}{tag} [{f.get('rule','')}] {f['file']}:{f['line']} {f.get('message','')}")
             if rec.get("error"):
                 print(f"  NOT RUN: {rec['error']}", file=sys.stderr)
             return rc.EXIT_BY_STATUS[rec["status"]]
+        elif a.cmd == "proof":
+            e = rc.record_proof(cfg, a.change, a.failed_on, a.passed_on, a.tests, a.commands)
+            print(f"recorded: {len(e['tests'])} test file(s) fail on {e['failed_on'][:10]} and pass on "
+                  f"{e['passed_on'][:10]}; commit it, then the next --since round or --final accepts it")
         elif a.cmd == "verdict" and a.head:
             code, line, round_file = rc.verdict_at(cfg, a.change, a.head)
             print(line)
