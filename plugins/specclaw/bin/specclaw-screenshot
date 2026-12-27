@@ -47,6 +47,7 @@ const { chromium } = require(mod);
 '
 log="$(node -e "$js" "$url" "$out" "$(npm root -g 2>/dev/null)" 2>&1)"; rc=$?
 if [ $rc -eq 0 ] && [ -s "$out" ]; then echo "$out"; exit 0; fi
+[ $rc -eq 0 ] && log="${log}${log:+ }(capture wrote no file: $out)"
 printf '%s\n' "$log" | head -n 80 >&2
 [ $rc -eq 3 ] && exit 3
 exit 1

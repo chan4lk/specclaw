@@ -23,7 +23,7 @@ mkdir -p "$TMP/empty-prefix" "$TMP/bare" "$TMP/proj/install-guide" "$TMP/proj/no
 printf '<h1>hi</h1>\n' > "$TMP/proj/install-guide/index.html"
 export FAKE_PW_ARGS="$TMP/launch.json"
 
-# FAKE_PW: ok | crash (navigation crashes) | noexe (browser binary missing).
+# FAKE_PW: ok | crash (navigation crashes) | noexe (browser binary missing) | nofile (writes nothing).
 cat > "$TMP/proj/node_modules/playwright/index.js" <<'JS'
 const fs = require('fs');
 const mode = process.env.FAKE_PW;
@@ -34,7 +34,7 @@ exports.chromium = {
     return {
       newPage: async () => ({
         goto: async () => { if (mode === 'crash') throw new Error('page.goto: Target crashed\nCall log:\n  - navigating to file:///proj/install-guide/index.html\nFAKE-LAST-LINE'); },
-        screenshot: async ({ path }) => fs.writeFileSync(path, 'png'),
+        screenshot: async ({ path }) => { if (mode !== 'nofile') fs.writeFileSync(path, 'png'); },
       }),
       close: async () => fs.writeFileSync(process.env.FAKE_PW_ARGS + '.closed', ''),
     };
@@ -63,10 +63,19 @@ shot "$TMP/proj" ok "install-guide/index.html" "$TMP/out/ok.png"
 check "AC3 capture exits 0 and writes the file (got $RC)" '[ "$RC" -eq 0 ] && [ -s "$TMP/out/ok.png" ] && grep -q "ok.png" "$TMP/stdout"'
 check "AC3 launch received --no-zygote" 'grep -q -- "--no-zygote" "$FAKE_PW_ARGS"'
 
+# A run that "succeeds" without writing the file is a failure that says so.
+shot "$TMP/proj" nofile "install-guide/index.html" "$TMP/nofile.png"
+check "AC3 no file written exits 1 with a message (got $RC)" '[ "$RC" -eq 1 ] && printf "%s" "$ERR" | grep -q "wrote no file"'
+
 # AC4: no module from the current directory or the global root is exit 3, naming the lookup.
+# Node also searches node_modules above $TMP; a playwright there would make this case meaningless.
 cp "$TMP/proj/install-guide/index.html" "$TMP/bare/page.html"
-shot "$TMP/bare" ok "page.html" "$TMP/bare.png"
-check "AC4 no playwright module exits 3 (got $RC)" '[ "$RC" -eq 3 ] && printf "%s" "$ERR" | grep -qi "module"'
+if (cd "$TMP/bare" && node -e 'require.resolve("playwright", { paths: [process.cwd()] })' 2>/dev/null); then
+  echo "SKIP: AC4 playwright resolves from a parent of $TMP"
+else
+  shot "$TMP/bare" ok "page.html" "$TMP/bare.png"
+  check "AC4 no playwright module exits 3 (got $RC)" '[ "$RC" -eq 3 ] && printf "%s" "$ERR" | grep -qi "module"'
+fi
 
 # AC5: Playwright's own missing-browser launch error is exit 3.
 shot "$TMP/proj" noexe "install-guide/index.html" "$TMP/noexe.png"
