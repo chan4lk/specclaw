@@ -1,0 +1,93 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 1,
+  "minor": 1
+ },
+ "escalated": [],
+ "files": [
+  "plugins/specclaw-review/bin/specclaw-review",
+  "plugins/specclaw-review/lib/review_memory.py",
+  "plugins/specclaw-review/mcp/server.py",
+  "plugins/specclaw-review/tests/run-review-tests.sh"
+ ],
+ "final": false,
+ "findings": [
+  {
+   "class": "other",
+   "file": "plugins/specclaw-review/.claude-plugin/plugin.json",
+   "fp": "3118a38bacee",
+   "in_delta": true,
+   "line": 1,
+   "message": "The branch changes plugin code under plugins/specclaw-review: the CLI, review_memory.py and the MCP server. None of its commits (c723761, 0260013, 0ad601d, f489161) touch any plugin.json or .claude-plugin/marketplace.json version. The last bump, 66fe987 (0.9.24), predates this work. Bump every plugins/*/.claude-plugin/plugin.json, every plugins/*/.codex-plugin/plugin.json and every marketplace.json plugins[] entry together to the same new version.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "R1",
+   "scenario": "The PR is merged with plugin.json and marketplace.json still at 0.9.24. `specclaw-review memory compact` and MCP `memory_compact` now refuse a call with no change, yet installed 0.9.24 copies keep the old behaviour. Users have no version to tell the two apart.",
+   "severity": "major",
+   "unclassified": false
+  },
+  {
+   "class": "other",
+   "file": "plugins/specclaw-review/lib/review_memory.py",
+   "fp": "345d9f51be02",
+   "in_delta": true,
+   "line": 176,
+   "message": "Requiring a change is the reviewer's alternative fix, so it is accepted as a class fix for the no-argument case. Two gaps remain, and neither is documented as a limit. (1) The legacy findings.jsonl cannot be compacted by any path, because _file() refuses 'findings' in any case. (2) max_entries and the retired/stale decay now apply per file, not to the combined load(). Many per-change files can together exceed the cap. State both limits in the docs or the spec, or open the follow-up the commit message mentions.",
+   "original_severity": "minor",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B1",
+   "scenario": "A repo has a legacy findings.jsonl and 50 per-change files of 100 entries each. `memory compact --change X` trims only X's file, `--change findings` raises ValueError, and the combined store stays well above max_entries=2000.",
+   "severity": "minor",
+   "unclassified": false
+  }
+ ],
+ "fix_proof": {
+  "against": "66fe9877f1978b633a22d21ff0fbf6f5e43eb562",
+  "base": "66fe9877f1978b633a22d21ff0fbf6f5e43eb562",
+  "mode": "block",
+  "reason": "1 test file(s) fail on the pre-fix commit 66fe9877f1 and pass on HEAD",
+  "status": "proven",
+  "tests": [
+   "plugins/specclaw-review/tests/run-review-tests.sh"
+  ]
+ },
+ "head": "c72376139fa9b89b6be8651435841fee778c755a",
+ "impact": [
+  ".github/workflows/ci.yml",
+  ".github/workflows/fleet-image.yml",
+  "plugins/specclaw-bf/bin/specclaw-bf-domain-collect",
+  "plugins/specclaw-bf/tests/run-narration-gate-tests.sh",
+  "plugins/specclaw-bf/tests/run-prototype-byte-identity-tests.sh",
+  "plugins/specclaw-bf/tests/run-quality-tests.sh",
+  "plugins/specclaw-dash/hooks/core/scan.ts",
+  "plugins/specclaw-dash/tests/loops.spec.ts",
+  "plugins/specclaw-dash/tests/pane.test.tsx",
+  "plugins/specclaw-dash/tests/scan.spec.ts",
+  "plugins/specclaw-dash/tests/view.spec.ts",
+  "plugins/specclaw-fleet/lib/dispatch.sh",
+  "plugins/specclaw-fleet/lib/feature-run.sh",
+  "plugins/specclaw-fleet/lib/trigger.sh",
+  "plugins/specclaw-fleet/pipelines/dispatch-hosted.yml",
+  "plugins/specclaw-fleet/pipelines/dispatch.yml",
+  "plugins/specclaw-fleet/tests/cases/ac10_pipeline_refs.sh",
+  "plugins/specclaw-fleet/tests/cases/ac10_pipeline_script.sh",
+  "plugins/specclaw-fleet/tests/cases/ac11_config.sh",
+  "plugins/specclaw-fleet/tests/cases/ac15_delivery.sh"
+ ],
+ "model": "sonnet",
+ "passes": [
+  "review"
+ ],
+ "prompt_chars": 27815,
+ "round": 3,
+ "since": "f489161",
+ "status": "open",
+ "system_chars": 11857,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798404390,
+ "ts_start": 1798403883
+}

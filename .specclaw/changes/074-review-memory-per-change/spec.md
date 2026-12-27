@@ -47,7 +47,9 @@ another PR merges. Readers keep seeing one entry per fingerprint.
   enough. A change is required: `compact`, MCP `memory_compact` and CLI `memory compact` refuse a
   call with no change with a clear message and touch no file (`_repo` names the repo-wide file).
   Whole-store compaction, including the legacy file, is a base-branch maintenance follow-up
-  (follow-ups.md), not part of this change (review round 2).
+  (follow-ups.md), not part of this change (review round 2). Until then two limits hold: the legacy
+  file is never compacted, and `max_entries` and the decay apply per file, so many per-change files
+  can together hold more than `max_entries` (review round 3).
 - **FR-6** An empty change means `_repo`. A change name that is `.`/`..`, contains `/` or `\`, or is the legacy name is
   refused (`ValueError`), so a caller-supplied name cannot write outside the folder or into the
   legacy file.
