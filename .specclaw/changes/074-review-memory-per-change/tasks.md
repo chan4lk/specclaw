@@ -2,7 +2,7 @@
 
 **Change:** 074-review-memory-per-change
 **Created:** 2026-12-27
-**Total Tasks:** 2
+**Total Tasks:** 3
 
 ## Summary
 
@@ -28,6 +28,15 @@ One store change (tests first), then the version bump.
   - Context: 27000
   - Depends: T1
   - Notes: open PRs #148 and #150 both claim 0.9.22, so one of them must take 0.9.23; 0.9.24 clashes with neither.
+
+### Wave 3 — review round 5 (final-pass majors B1, B6)
+
+- [x] `T3` — Every memory writer needs a change, and a missing change is refused
+  - Files: plugins/specclaw-review/lib/review_memory.py, plugins/specclaw-review/lib/review_core.py, plugins/specclaw-review/bin/specclaw-review, plugins/specclaw-review/mcp/server.py, plugins/specclaw-review/skills/learn/SKILL.md, plugins/specclaw-review/templates/claude-rule.md, plugins/specclaw-review/tests/run-review-tests.sh, plugins/specclaw-dash/hooks/core/actions.ts, plugins/specclaw-dash/hooks/register.tsx, plugins/specclaw-dash/README.md, plugins/specclaw-dash/tests/actions.spec.ts, plugins/specclaw-dash/tests/pane.test.tsx
+  - Estimate: small
+  - Kind: backend
+  - Depends: T1
+  - Notes: coordinator decision: `put`/`mark`/`compact`, CLI `learn --apply`/`--reject` and MCP `memory_put` refuse no change and write nothing; nothing writes `_repo.jsonl` (still read if present). compact of a change with no memory file, learn and memory_put naming a missing change folder are refused (B6). AC-10/AC-11 tests failed first.
 
 ---
 
