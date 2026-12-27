@@ -1,7 +1,8 @@
-"""Review memory: a repo-committed, bounded lesson store (findings.jsonl).
+"""Review memory: a repo-committed, bounded lesson store, one file per change (<change>.jsonl).
 
-One JSON object per line. Reached only through this module (CLI and MCP server);
-the plugin's PreToolUse hook denies direct reads of the file.
+One JSON object per line. A change writes only its own file, so parallel branches never edit the same
+file; `load` combines a fingerprint's records. findings.jsonl is legacy: read, never written.
+Reached only through this module (CLI and MCP server); the PreToolUse hook denies direct reads.
 """
 import hashlib
 import json
@@ -11,7 +12,7 @@ import re
 import sys
 import time
 
-FILE = "findings.jsonl"
+LEGACY = "findings.jsonl"
 SEV_WEIGHT = {"blocker": 3, "major": 2, "minor": 1}
 
 
@@ -22,14 +23,25 @@ def fingerprint(rule, path, message):
     return hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
 
 
-def _path(mem_dir):
-    return os.path.join(mem_dir, FILE)
+def _file(mem_dir, change=""):
+    """This change's file; no change means the repo-wide _repo.jsonl."""
+    if change in (".", "..", LEGACY[:-6]) or "/" in change or "\\" in change:
+        raise ValueError(f"not a change name: {change!r}")
+    return os.path.join(mem_dir, (change or "_repo") + ".jsonl")
 
 
-def load(mem_dir):
-    out = []
+def _names(mem_dir):
     try:
-        fh = open(_path(mem_dir), encoding="utf-8")
+        return [LEGACY] + sorted(n for n in os.listdir(mem_dir) if n.endswith(".jsonl") and n != LEGACY)
+    except OSError:
+        return []
+
+
+def _read(path):
+    """One file's records by fp; the last line wins (a union merge can leave two versions of one record)."""
+    out = {}
+    try:
+        fh = open(path, encoding="utf-8")
     except OSError:
         return out
     with fh:
@@ -40,48 +52,74 @@ def load(mem_dir):
             try:
                 entry = json.loads(line)
             except ValueError:
-                print(f"specclaw-review: WARN: memory line {n} is not JSON; skipped", file=sys.stderr)
+                print(f"specclaw-review: WARN: memory line {n} of {path} is not JSON; skipped", file=sys.stderr)
                 continue
             if isinstance(entry, dict) and entry.get("fp"):
-                out.append(entry)
+                out[entry["fp"]] = entry
     return out
 
 
-def save(mem_dir, entries):
+def _combine(recs):
+    """One entry from a fingerprint's records across files: summed count, worst severity, file union,
+    earliest first, latest last, the earliest record's text; status/learn from the newest mark."""
+    real = sorted((r for r in recs if int(r.get("count", 1))), key=lambda r: r.get("first", ""))
+    if len(recs) == 1 or not real:
+        return (real or [None])[0]   # a lone mark stub (count 0) is no entry
+    e = dict(real[0], count=sum(int(r.get("count", 1)) for r in recs), last=max(r.get("last", "") for r in real),
+             files=sorted({f for r in real for f in r.get("files", [])}),
+             severity=max((r.get("severity") for r in real), key=lambda s: SEV_WEIGHT.get(s, 0)))
+    for key, default in (("status", "active"), ("learn", None)):
+        # an unstamped non-default value (legacy) is the oldest mark; a fresh "active" is no mark at all
+        marks = [r for r in recs if key in r.get("marked", {}) or r.get(key, default) != default]
+        if marks:
+            e[key] = max(marks, key=lambda r: r.get("marked", {}).get(key, ""))[key]
+    e.pop("marked", None)
+    return e
+
+
+def load(mem_dir):
+    groups = {}
+    for name in _names(mem_dir):
+        for fp, e in _read(os.path.join(mem_dir, name)).items():
+            groups.setdefault(fp, []).append(e)
+    return [e for e in map(_combine, groups.values()) if e]
+
+
+def save(mem_dir, entries, change=""):
     os.makedirs(mem_dir, exist_ok=True)
-    tmp = _path(mem_dir) + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as fh:
+    path = _file(mem_dir, change)
+    with open(path + ".tmp", "w", encoding="utf-8") as fh:
         for e in entries:
             fh.write(json.dumps(e, sort_keys=True) + "\n")
-    os.replace(tmp, _path(mem_dir))
+    os.replace(path + ".tmp", path)
 
 
 def put(mem_dir, items, change=""):
-    """Upsert findings. A repeat fingerprint bumps count/last and merges files."""
-    entries = load(mem_dir)
-    by_fp = {e["fp"]: e for e in entries}
+    """Upsert findings into this change's file. A repeat there bumps count/last and merges files."""
+    own = _read(_file(mem_dir, change))
+    known = {e["fp"] for e in load(mem_dir)}
     today = time.strftime("%Y-%m-%d")
     added = bumped = 0
     for it in items:
         fp = it.get("fp") or fingerprint(it.get("rule"), it.get("file"), it.get("message") or it.get("lesson"))
         files = [f for f in [it.get("file")] + list(it.get("files") or []) if f]
-        if fp in by_fp:
-            e = by_fp[fp]
+        bumped += fp in known
+        added += fp not in known
+        known.add(fp)
+        if fp in own and own[fp].get("count"):
+            e = own[fp]
             e["count"] = int(e.get("count", 1)) + 1
             e["last"] = today
             e["files"] = sorted(set(e.get("files", [])) | set(files))
             if SEV_WEIGHT.get(it.get("severity"), 0) > SEV_WEIGHT.get(e.get("severity"), 0):
                 e["severity"] = it["severity"]
-            bumped += 1
         else:
             e = {"fp": fp, "rule": it.get("rule", ""), "severity": it.get("severity", "minor"),
                  "lesson": (it.get("lesson") or it.get("message") or "").strip(), "files": sorted(set(files)),
                  "count": 1, "first": today, "last": today, "status": "active", "change": change}
-            entries.append(e)
-            by_fp[fp] = e
-            added += 1
-    save(mem_dir, entries)
-    return {"added": added, "bumped": bumped, "total": len(entries)}
+            own[fp] = {**e, **own.get(fp, {}), "count": 1}   # keeps a mark stub's marks
+    save(mem_dir, list(own.values()), change)
+    return {"added": added, "bumped": bumped, "total": len(known)}
 
 
 def _overlap(e, files):
@@ -133,13 +171,17 @@ def closest(mem_dir, files, k):
     return sorted(hits, key=lambda e: (-_score(e, files), e["fp"]))[:k]
 
 
-def compact(mem_dir, root, decay_days=180, max_entries=2000):
-    entries = load(mem_dir)
+def compact(mem_dir, root, decay_days=180, max_entries=2000, change=""):
+    """Compact this change's file only; a fp also held in another file stays (it may carry a count or mark)."""
+    path = _file(mem_dir, change)
+    entries = list(_read(path).values())
     before = len(entries)
     cutoff = time.strftime("%Y-%m-%d", time.localtime(time.time() - decay_days * 86400))
+    shared = {fp for n in _names(mem_dir) if n != os.path.basename(path) for fp in _read(os.path.join(mem_dir, n))}
+    pinned = [e for e in entries if e["fp"] in shared]
     keep = []
     for e in entries:
-        if e.get("status") == "retired":
+        if e["fp"] in shared or e.get("status") == "retired":
             continue
         gone = e.get("files") and not any(os.path.exists(os.path.join(root, f)) for f in e["files"])
         if gone and e.get("last", "") < cutoff:
@@ -147,16 +189,18 @@ def compact(mem_dir, root, decay_days=180, max_entries=2000):
         keep.append(e)
     if len(keep) > max_entries:
         keep = sorted(keep, key=lambda e: (-_score(e, []), e["fp"]))[:max_entries]
-    save(mem_dir, keep)
-    return {"before": before, "after": len(keep)}
+    save(mem_dir, pinned + keep, change)
+    return {"before": before, "after": len(pinned) + len(keep)}
 
 
-def mark(mem_dir, fps, status, key="status"):
-    entries = load(mem_dir)
-    hit = 0
-    for e in entries:
-        if e["fp"] in fps:
-            e[key] = status
-            hit += 1
-    save(mem_dir, entries)
-    return hit
+def mark(mem_dir, fps, status, key="status", change=""):
+    """Mark known fps in this change's file (a count-0 stub for a fp held elsewhere); the newest mark wins."""
+    hit = {e["fp"] for e in load(mem_dir)} & set(fps)
+    own = _read(_file(mem_dir, change))
+    stamp = f"{time.time():.6f}"
+    for fp in hit:
+        e = own.setdefault(fp, {"fp": fp, "count": 0})
+        e[key] = status
+        e.setdefault("marked", {})[key] = stamp
+    save(mem_dir, list(own.values()), change)
+    return len(hit)

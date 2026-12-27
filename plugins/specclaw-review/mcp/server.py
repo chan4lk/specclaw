@@ -33,7 +33,7 @@ TOOLS = {
                            "k": {"type": "integer"}}, ["files"])),
     "memory_put": ("Record lessons (rule, file, message, severity). Repeats bump a count.",
                    _obj({"findings": {"type": "array", "items": {"type": "object"}}, "change": S}, ["findings"])),
-    "memory_compact": ("Drop retired/stale entries and enforce the size cap.", _obj({})),
+    "memory_compact": ("Drop retired/stale entries of one change's memory file and enforce the size cap.", _obj({"change": S})),
     "learn_propose": ("Dry-run: recurring lessons proposed as repo rules (human approves before apply).", _obj({})),
     "review_discover": ("Read-only scan for the repo's own review governance; suggests a review config.", _obj({})),
     "review_stats": ("Rounds per change, time to clean, blocker/major per round by model.", _obj({})),
@@ -67,7 +67,8 @@ def call(name, args):
         rc.ensure(c)
         return json.dumps(mem.put(c.mem_dir, args.get("findings") or [], args.get("change", "")))
     if name == "memory_compact":
-        return json.dumps(mem.compact(c.mem_dir, c.root, c.num("decay_days", 180), c.num("max_entries", 2000)))
+        return json.dumps(mem.compact(c.mem_dir, c.root, c.num("decay_days", 180), c.num("max_entries", 2000),
+                                       args.get("change", "")))
     if name == "learn_propose":
         return rc.learn_propose(c)
     if name == "review_discover":
