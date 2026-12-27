@@ -2,6 +2,9 @@
 # specclaw-screenshot — capture a page (URL or local file, optional #anchor) as PNG.
 # Usage: specclaw-screenshot <url|path[#anchor]> <out.png>
 # Exit: 0 written · 2 usage · 3 Playwright unavailable (compare by eye) · 1 capture failed
+#
+# Captures through Playwright's Node API, not its CLI: the CLI launches Chromium without
+# --no-zygote, and Chromium's zygote crashes in container sandboxes that refuse capget/capset.
 set -uo pipefail
 [ $# -eq 2 ] || { echo "usage: specclaw-screenshot <url|path[#anchor]> <out.png>" >&2; exit 2; }
 target="$1"; out="$2"
@@ -11,11 +14,39 @@ case "$target" in
      [ -f "$file" ] || { echo "no such file: $file" >&2; exit 2; }
      url="file://$(cd "$(dirname "$file")" && pwd)/$(basename "$file")$anchor" ;;
 esac
-command -v npx >/dev/null 2>&1 || { echo "playwright unavailable: no npx" >&2; exit 3; }
+command -v node >/dev/null 2>&1 || { echo "playwright unavailable: no node" >&2; exit 3; }
 mkdir -p "$(dirname "$out")"
-log="$(npx --no-install playwright screenshot --viewport-size=1280,800 "$url" "$out" 2>&1)"; rc=$?
+
+# Exit 3 is decided here from the failure's structure (module lookup, Playwright's own
+# missing-browser launch error), never by matching log text, which carries the page's path.
+js='
+const [url, out, globalRoot] = process.argv.slice(1);
+const paths = [process.cwd(), globalRoot].filter(Boolean);
+let mod;
+for (const name of ["playwright", "@playwright/test"]) {
+  try { mod = require.resolve(name, { paths }); break; } catch {}
+}
+if (!mod) { console.error("playwright unavailable: no playwright module in " + paths.join(", ")); process.exit(3); }
+const { chromium } = require(mod);
+(async () => {
+  let browser;
+  try {
+    browser = await chromium.launch({ args: ["--no-zygote"] });
+  } catch (e) {
+    console.error(String((e && e.stack) || e));
+    process.exit(/^browserType\.launch: Executable doesn.t exist/.test((e && e.message) || "") ? 3 : 1);
+  }
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await page.goto(url);
+    await page.screenshot({ path: out });
+  } finally {
+    await browser.close();
+  }
+})().catch((e) => { console.error(String((e && e.stack) || e)); process.exit(1); });
+'
+log="$(node -e "$js" "$url" "$out" "$(npm root -g 2>/dev/null)" 2>&1)"; rc=$?
 if [ $rc -eq 0 ] && [ -s "$out" ]; then echo "$out"; exit 0; fi
-if printf '%s' "$log" | grep -qiE "could not determine executable|not found|executable doesn't exist|npm error|install"; then
-  echo "playwright unavailable: $(printf '%s' "$log" | head -1)" >&2; exit 3
-fi
-printf '%s\n' "$log" >&2; exit 1
+printf '%s\n' "$log" | head -n 80 >&2
+[ $rc -eq 3 ] && exit 3
+exit 1

@@ -13,7 +13,7 @@ script produces. The version bump is its own commit.
 
 ### Wave 1 — the fix and its proof
 
-- [ ] `T1` — Capture through the Node API with --no-zygote; structural exit 3; full log (AC1–AC6)
+- [x] `T1` — Capture through the Node API with --no-zygote; structural exit 3; full log (AC1–AC6)
   - Files: plugins/specclaw/bin/specclaw-screenshot, plugins/specclaw/tests/run-screenshot-tests.sh
   - Estimate: small
   - Kind: backend
@@ -24,7 +24,7 @@ script produces. The version bump is its own commit.
 
 ### Wave 2 — wiring and release
 
-- [ ] `T2` — Run the suite in CI and list it in the test table (AC1–AC5)
+- [x] `T2` — Run the suite in CI and list it in the test table (AC1–AC5)
   - Files: .github/workflows/ci.yml, plugins/specclaw/CLAUDE.md
   - Estimate: small
   - Kind: config
