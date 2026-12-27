@@ -49,6 +49,14 @@ another PR merges. Readers keep seeing one entry per fingerprint.
   refused (`ValueError`), so a caller-supplied name cannot write outside the folder or into the
   legacy file.
 
+- **FR-7** Only a missing file reads as empty. Any other read failure (unreadable, locked, a
+  directory) raises, in writers before any save and in readers too: a store that cannot be read is
+  reported, never shown or rewritten as empty (review round 1).
+
+Known limit: `learn --apply`/`--reject` and MCP `memory_put` without a change write the shared
+`_repo.jsonl`. These are rare, human-run actions (learn also edits the shared `learned.md`); run them on
+the base branch. Per-change records, the ones every review round writes, never share a file.
+
 ### Non-Functional Requirements
 
 - **NFR-1** Reader output (`load`, `query`, `closest`, `learn`) is identical for an existing

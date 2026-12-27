@@ -25,7 +25,7 @@ def fingerprint(rule, path, message):
 
 def _file(mem_dir, change=""):
     """This change's file; no change means the repo-wide _repo.jsonl."""
-    if change in (".", "..", LEGACY[:-6]) or "/" in change or "\\" in change:
+    if change in (".", "..") or change.lower() == LEGACY[:-6] or "/" in change or "\\" in change:
         raise ValueError(f"not a change name: {change!r}")
     return os.path.join(mem_dir, (change or "_repo") + ".jsonl")
 

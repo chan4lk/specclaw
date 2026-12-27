@@ -732,7 +732,7 @@ assert m.query(d, ["src/f0.py"]).splitlines()[0] == "- [major B0] lesson 0 (file
 r = m.put(d, [{"rule": "B0", "file": "src/f0.py", "message": "lesson 0", "severity": "major", "fp": "f0"}], "009-z")
 assert r == {"added": 0, "bumped": 1, "total": 3} and open(p, "rb").read() == before, r
 assert m.load(d)[0]["count"] == 2 and m.load(d)[1:] == recs[1:]
-for bad in ("a/b", "..", "findings"):
+for bad in ("a/b", "a\\b", "..", "findings", "Findings"):
     try:
         m.put(d, [{"rule": "B1", "file": "a", "message": "m"}], bad); raise SystemExit("accepted " + bad)
     except ValueError:
