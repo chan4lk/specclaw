@@ -1,0 +1,12 @@
+{
+  "change": "073-screenshot-no-zygote",
+  "phase": "build",
+  "branch": "specclaw/073-screenshot-no-zygote",
+  "size": "bounded",
+  "phases": {
+    "proposal": {"status":"approved","at":"2026-12-27T09:19:20Z"},
+    "spec": {"status":"done","at":"2026-12-27T09:29:03Z"},
+    "tasks": {"status":"done","at":"2026-12-27T09:30:33Z"},
+    "build": {"status":"in-progress","at":"2026-12-27T10:02:26Z"}
+  }
+}
