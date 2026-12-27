@@ -31,9 +31,9 @@ TOOLS = {
     "memory_query": ("Top lessons for the given files, bounded by a token budget. The ONLY way to read review memory.",
                      _obj({"files": {"type": "array", "items": S}, "budget": {"type": "integer"},
                            "k": {"type": "integer"}}, ["files"])),
-    "memory_put": ("Record lessons (rule, file, message, severity). Repeats bump a count.",
-                   _obj({"findings": {"type": "array", "items": {"type": "object"}}, "change": S}, ["findings"])),
-    "memory_compact": ("Drop retired/stale entries and enforce the size cap in one change's memory file (_repo: the repo-wide file).",
+    "memory_put": ("Record lessons (rule, file, message, severity) in one change's memory file. Repeats bump a count.",
+                   _obj({"findings": {"type": "array", "items": {"type": "object"}}, "change": S}, ["findings", "change"])),
+    "memory_compact": ("Drop retired/stale entries and enforce the size cap in one change's memory file.",
                        _obj({"change": S}, ["change"])),
     "learn_propose": ("Dry-run: recurring lessons proposed as repo rules (human approves before apply).", _obj({})),
     "review_discover": ("Read-only scan for the repo's own review governance; suggests a review config.", _obj({})),
@@ -65,8 +65,9 @@ def call(name, args):
         return mem.query(c.mem_dir, args.get("files") or [], int(args.get("budget") or c.num("memory_budget", 1500)),
                          int(args.get("k") or c.num("memory_k", 10))) or "(no lessons for these files)"
     if name == "memory_put":
+        rc.change_dir(c, args.get("change", ""))   # no change or a missing one writes nothing
         rc.ensure(c)
-        return json.dumps(mem.put(c.mem_dir, args.get("findings") or [], args.get("change", "")))
+        return json.dumps(mem.put(c.mem_dir, args.get("findings") or [], args["change"]))
     if name == "memory_compact":
         return json.dumps(mem.compact(c.mem_dir, c.root, c.num("decay_days", 180), c.num("max_entries", 2000),
                                        args.get("change", "")))

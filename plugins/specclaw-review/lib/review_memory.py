@@ -1,7 +1,8 @@
 """Review memory: a repo-committed, bounded lesson store, one file per change (<change>.jsonl).
 
-One JSON object per line. A change writes only its own file, so parallel branches never edit the same
-file; `load` combines a fingerprint's records. findings.jsonl is legacy: read, never written.
+One JSON object per line. Every write names a change and touches only its file, so parallel branches never
+edit the same file; `load` combines a fingerprint's records. findings.jsonl and _repo.jsonl are legacy: read,
+never written.
 Reached only through this module (CLI and MCP server); the PreToolUse hook denies direct reads.
 """
 import hashlib
@@ -24,10 +25,12 @@ def fingerprint(rule, path, message):
 
 
 def _file(mem_dir, change=""):
-    """This change's file; no change means the repo-wide _repo.jsonl."""
-    if change in (".", "..") or change.lower() == LEGACY[:-6] or "/" in change or "\\" in change:
+    """This change's file. Every writer needs a change; findings.jsonl and _repo.jsonl are read, never written."""
+    if not change:
+        raise ValueError("a memory write needs a change: name the change whose file to write")
+    if change in (".", "..") or change.lower() in (LEGACY[:-6], "_repo") or "/" in change or "\\" in change:
         raise ValueError(f"not a change name: {change!r}")
-    return os.path.join(mem_dir, (change or "_repo") + ".jsonl")
+    return os.path.join(mem_dir, change + ".jsonl")
 
 
 def _names(mem_dir):
@@ -174,10 +177,10 @@ def closest(mem_dir, files, k):
 
 def compact(mem_dir, root, decay_days=180, max_entries=2000, change=""):
     """Compact this change's file only; a fp also held in another file stays (it may carry a count or mark).
-    A change is required (`_repo` for the repo-wide file): compact never touches another change's file."""
-    if not change:
-        raise ValueError("compact needs a change: name one change's file (_repo for the repo-wide file)")
+    A change is required, and its file must exist: compact never touches another change's file or makes one."""
     path = _file(mem_dir, change)
+    if not os.path.lexists(path):
+        raise ValueError(f"no memory file for change {change!r}: {os.path.basename(path)}")
     entries = list(_read(path).values())
     before = len(entries)
     cutoff = time.strftime("%Y-%m-%d", time.localtime(time.time() - decay_days * 86400))
@@ -198,9 +201,13 @@ def compact(mem_dir, root, decay_days=180, max_entries=2000, change=""):
 
 
 def mark(mem_dir, fps, status, key="status", change=""):
-    """Mark known fps in this change's file (a count-0 stub for a fp held elsewhere); the newest mark wins."""
+    """Mark known fps in this change's file (a count-0 stub for a fp held elsewhere); the newest mark wins.
+    No known fp writes nothing."""
+    path = _file(mem_dir, change)
     hit = {e["fp"] for e in load(mem_dir)} & set(fps)
-    own = _read(_file(mem_dir, change))
+    if not hit:
+        return 0
+    own = _read(path)
     stamp = f"{time.time():.6f}"
     for fp in hit:
         e = own.setdefault(fp, {"fp": fp, "count": 0})
