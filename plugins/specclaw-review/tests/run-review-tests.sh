@@ -507,7 +507,7 @@ python3 - "$PLUGIN_DIR/lib" "$TMP/rc" <<"PY"
 import sys; sys.path.insert(0, sys.argv[1]); import review_core as rc, review_memory as m
 c = rc.Config(sys.argv[2])
 m.put(c.mem_dir, [{"rule": "B3", "file": "src/pay/export.py", "message": "memory lesson for export", "severity": "major"},
-                  {"rule": "B1", "file": "web/ui.ts", "message": "memory lesson elsewhere", "severity": "blocker"}])
+                  {"rule": "B1", "file": "web/ui.ts", "message": "memory lesson elsewhere", "severity": "blocker"}], change="009-old")
 PY
 hook() { printf '%s' "$1" | python3 "$RECALL"; }
 ctx() { hook "$1" | python3 -c 'import json,sys; print(json.load(sys.stdin)["hookSpecificOutput"]["additionalContext"])'; }
