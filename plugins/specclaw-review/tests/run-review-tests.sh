@@ -708,7 +708,7 @@ w("005-e.jsonl", dict(base, status="retired", marked={"status": "0.5"}, count=1,
 assert m.load(d)[0]["status"] == "active"
 m.mark(d, {"x"}, "retired")
 assert m.load(d)[0]["status"] == "retired" and open(os.path.join(d, "findings.jsonl"), "rb").read() == legacy
-assert m.compact(d, d, change="002-b") == {"before": 1, "after": 1} and m.load(d)[0]["count"] == 6, m.load(d)
+assert m.compact(d, d, change="002-b") == {"file": "002-b.jsonl", "before": 1, "after": 1} and m.load(d)[0]["count"] == 6, m.load(d)
 m.put(d, [{"rule": "B1", "file": "z", "message": "m", "fp": "x"}], "_repo")
 assert m.load(d)[0]["count"] == 7 and m.load(d)[0]["status"] == "retired", m.load(d)
 PY
@@ -741,6 +741,20 @@ PY'
 mkdir -p "$TMP/mc/.specclaw/changes" && cd "$TMP/mc" && git init -q
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"memory_put","arguments":{"findings":[{"rule":"B1","file":"a.py","message":"m"}]}}}' | python3 "$PLUGIN_DIR/mcp/server.py" >/dev/null
 check "074 AC-5 MCP memory_put with no change writes _repo.jsonl" '[ -s .specclaw/review-memory/_repo.jsonl ] && [ ! -e .specclaw/review-memory/findings.jsonl ]'
+check "074 CLI memory compact names the one file it compacted" '"$SR" memory compact | grep -qx "memory _repo.jsonl: 1 -> 1 entries"'
+check "074 an unreadable memory file raises in put, mark and compact and is never rewritten" 'python3 - "$PLUGIN_DIR/lib" "$TMP/ur" <<"PY"
+import os, sys; sys.path.insert(0, sys.argv[1]); import review_memory as m
+d = sys.argv[2]
+for name, call in [("001-x", lambda: m.put(d, [{"rule": "B1", "file": "a", "message": "m"}], "001-x")),
+                   ("_repo", lambda: m.mark(d, {"f"}, "ruled")), ("002-y", lambda: m.compact(d, d, change="002-y"))]:
+    os.makedirs(os.path.join(d, name + ".jsonl"))   # a path that exists but cannot be read as a file
+    try:
+        call(); raise SystemExit("no error for " + name)
+    except OSError as e:
+        assert not isinstance(e, FileNotFoundError), e
+    assert os.path.isdir(os.path.join(d, name + ".jsonl")) and not os.path.exists(os.path.join(d, name + ".jsonl.tmp"))
+    os.rmdir(os.path.join(d, name + ".jsonl"))
+PY'
 check "074 AC-7 the guard denies a per-change memory file" 'deny "{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"/p/.specclaw/review-memory/001-x.jsonl\"}}"'
 cd "$TMP" || exit 1
 echo

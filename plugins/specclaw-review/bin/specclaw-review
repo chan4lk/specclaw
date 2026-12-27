@@ -104,7 +104,7 @@ def main(argv):
             else:
                 res = mem.compact(cfg.mem_dir, cfg.root, cfg.num("decay_days", 180), cfg.num("max_entries", 2000),
                                   a.change)
-                print(f"memory: {res['before']} -> {res['after']} entries")
+                print(f"memory {res['file']}: {res['before']} -> {res['after']} entries")
         elif a.cmd == "learn":
             if a.reject:
                 print(rc.learn_reject(cfg, a.reject))

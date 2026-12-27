@@ -33,7 +33,7 @@ TOOLS = {
                            "k": {"type": "integer"}}, ["files"])),
     "memory_put": ("Record lessons (rule, file, message, severity). Repeats bump a count.",
                    _obj({"findings": {"type": "array", "items": {"type": "object"}}, "change": S}, ["findings"])),
-    "memory_compact": ("Drop retired/stale entries of one change's memory file and enforce the size cap.", _obj({"change": S})),
+    "memory_compact": ("Drop retired/stale entries and enforce the size cap in one change's memory file (no change: _repo.jsonl).", _obj({"change": S})),
     "learn_propose": ("Dry-run: recurring lessons proposed as repo rules (human approves before apply).", _obj({})),
     "review_discover": ("Read-only scan for the repo's own review governance; suggests a review config.", _obj({})),
     "review_stats": ("Rounds per change, time to clean, blocker/major per round by model.", _obj({})),

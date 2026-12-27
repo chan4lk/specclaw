@@ -33,16 +33,17 @@ def _file(mem_dir, change=""):
 def _names(mem_dir):
     try:
         return [LEGACY] + sorted(n for n in os.listdir(mem_dir) if n.endswith(".jsonl") and n != LEGACY)
-    except OSError:
+    except FileNotFoundError:
         return []
 
 
 def _read(path):
-    """One file's records by fp; the last line wins (a union merge can leave two versions of one record)."""
+    """One file's records by fp; the last line wins (a union merge can leave two versions of one record).
+    Only a missing file reads as empty: any other failure raises, so a failed read never leads to a rewrite."""
     out = {}
     try:
         fh = open(path, encoding="utf-8")
-    except OSError:
+    except FileNotFoundError:
         return out
     with fh:
         for n, line in enumerate(fh, 1):
@@ -190,7 +191,7 @@ def compact(mem_dir, root, decay_days=180, max_entries=2000, change=""):
     if len(keep) > max_entries:
         keep = sorted(keep, key=lambda e: (-_score(e, []), e["fp"]))[:max_entries]
     save(mem_dir, pinned + keep, change)
-    return {"before": before, "after": len(pinned) + len(keep)}
+    return {"file": os.path.basename(path), "before": before, "after": len(pinned) + len(keep)}
 
 
 def mark(mem_dir, fps, status, key="status", change=""):
