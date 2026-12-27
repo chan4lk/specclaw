@@ -12,7 +12,7 @@
 #                                                      <sha> (the clean-loop PR status gate); prints the round file
 #                                                      (--pr-line, --check-head: accepted for CI snippets; same output)
 #   specclaw-review memory query --files <f>... [--budget N] [--k N]
-#   specclaw-review memory compact [--change <c>]
+#   specclaw-review memory compact --change <c>        one change's file (_repo: the repo-wide file)
 #   specclaw-review learn [--apply <fp>...] [--import <file>... [--apply]]
 #   specclaw-review learn --reject <fp>...            never propose these lessons as rules again
 #   specclaw-review stats
@@ -102,8 +102,11 @@ def main(argv):
                 print(mem.query(cfg.mem_dir, a.files, a.budget or cfg.num("memory_budget", 1500),
                                 a.k or cfg.num("memory_k", 10)))
             else:
-                res = mem.compact(cfg.mem_dir, cfg.root, cfg.num("decay_days", 180), cfg.num("max_entries", 2000),
-                                  a.change)
+                try:
+                    res = mem.compact(cfg.mem_dir, cfg.root, cfg.num("decay_days", 180), cfg.num("max_entries", 2000),
+                                      a.change)
+                except ValueError as e:
+                    raise rc.ReviewError(str(e))
                 print(f"memory {res['file']}: {res['before']} -> {res['after']} entries")
         elif a.cmd == "learn":
             if a.reject:

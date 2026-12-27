@@ -159,7 +159,7 @@ m.put(d, [{"rule": "B%d" % i, "file": "src/f%d.py" % i, "message": "lesson %d " 
 q = m.query(d, ["src/f1.py"], budget=300, k=50)
 assert 0 < (len(q) + 3) // 4 <= 300, len(q)
 m.mark(d, {e["fp"] for e in m.load(d)[:10]}, "retired")
-r = m.compact(d, d, max_entries=100)
+r = m.compact(d, d, max_entries=100, change="_repo")
 assert r["after"] == 100 and not any(e["status"] == "retired" for e in m.load(d))
 PY'
 
@@ -741,7 +741,9 @@ PY'
 mkdir -p "$TMP/mc/.specclaw/changes" && cd "$TMP/mc" && git init -q
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"memory_put","arguments":{"findings":[{"rule":"B1","file":"a.py","message":"m"}]}}}' | python3 "$PLUGIN_DIR/mcp/server.py" >/dev/null
 check "074 AC-5 MCP memory_put with no change writes _repo.jsonl" '[ -s .specclaw/review-memory/_repo.jsonl ] && [ ! -e .specclaw/review-memory/findings.jsonl ]'
-check "074 CLI memory compact names the one file it compacted" '"$SR" memory compact | grep -qx "memory _repo.jsonl: 1 -> 1 entries"'
+check "074 CLI memory compact names the one file it compacted" '"$SR" memory compact --change _repo | grep -qx "memory _repo.jsonl: 1 -> 1 entries"'
+cp .specclaw/review-memory/_repo.jsonl "$TMP/repo-before"
+check "074 compact with no change is refused (CLI, MCP, library) and touches no file" '! "$SR" memory compact >/dev/null 2>"$TMP/cerr" && grep -q "needs a change" "$TMP/cerr" && ! grep -q Traceback "$TMP/cerr" && printf "%s\n" "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"memory_compact\",\"arguments\":{}}}" | python3 "$PLUGIN_DIR/mcp/server.py" | grep -q "\"isError\": true" && ! python3 -c "import sys; sys.path.insert(0, sys.argv[1]); import review_memory as m; m.compact(sys.argv[2], sys.argv[2])" "$PLUGIN_DIR/lib" .specclaw/review-memory 2>/dev/null && cmp -s .specclaw/review-memory/_repo.jsonl "$TMP/repo-before"'
 check "074 an unreadable memory file raises in put, mark and compact and is never rewritten" 'python3 - "$PLUGIN_DIR/lib" "$TMP/ur" <<"PY"
 import os, sys; sys.path.insert(0, sys.argv[1]); import review_memory as m
 d = sys.argv[2]

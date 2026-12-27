@@ -173,7 +173,10 @@ def closest(mem_dir, files, k):
 
 
 def compact(mem_dir, root, decay_days=180, max_entries=2000, change=""):
-    """Compact this change's file only; a fp also held in another file stays (it may carry a count or mark)."""
+    """Compact this change's file only; a fp also held in another file stays (it may carry a count or mark).
+    A change is required (`_repo` for the repo-wide file): compact never touches another change's file."""
+    if not change:
+        raise ValueError("compact needs a change: name one change's file (_repo for the repo-wide file)")
     path = _file(mem_dir, change)
     entries = list(_read(path).values())
     before = len(entries)

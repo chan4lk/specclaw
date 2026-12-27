@@ -42,9 +42,12 @@ another PR merges. Readers keep seeing one entry per fingerprint.
   stubs add nothing to count, files or dates. Fingerprints with no real record are not loaded. It
   returns the number of distinct known fingerprints it marked.
 - **FR-5** `compact(mem_dir, root, decay_days, max_entries, change)` rewrites only the change's file
-  (`_repo.jsonl` with no change). Decision: compact never rewrites another change's file or the
+  (`_repo` names `_repo.jsonl`). Decision: compact never rewrites another change's file or the
   legacy file; each per-change file is bounded by one change's findings, so per-file compaction is
-  enough. MCP `memory_compact` and CLI `memory compact` take an optional change.
+  enough. A change is required: `compact`, MCP `memory_compact` and CLI `memory compact` refuse a
+  call with no change with a clear message and touch no file (`_repo` names the repo-wide file).
+  Whole-store compaction, including the legacy file, is a base-branch maintenance follow-up
+  (follow-ups.md), not part of this change (review round 2).
 - **FR-6** An empty change means `_repo`. A change name that is `.`/`..`, contains `/` or `\`, or is the legacy name is
   refused (`ValueError`), so a caller-supplied name cannot write outside the folder or into the
   legacy file.
@@ -93,7 +96,7 @@ changes except passing an optional change to compact.
 | File | Change |
 |---|---|
 | `plugins/specclaw-review/lib/review_memory.py` | `_file`, `_read`, combining `load`, per-file `save`/`put`/`mark`/`compact` |
-| `plugins/specclaw-review/mcp/server.py` | `memory_compact` optional `change` |
+| `plugins/specclaw-review/mcp/server.py` | `memory_compact` requires `change` |
 | `plugins/specclaw-review/bin/specclaw-review` | `memory compact --change` |
 | `plugins/specclaw-review/tests/run-review-tests.sh` | AC-1..AC-8 cases |
 | version files (`plugin.version_files`) | bump to 0.9.24 |
