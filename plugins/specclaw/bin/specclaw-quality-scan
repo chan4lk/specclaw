@@ -126,7 +126,7 @@ if $write_baseline || { $gate && [ "$(jq -r .gate "$W/out.json")" != not_run ] &
        else {rule: "duplication", file: ".", symbol: "", duplication_pct: .totals.duplication_pct} end)
   ]' "$W/out.json" > "$W/violations.json"
   if $write_baseline; then
-    [ "$lz" = ran ] && [ "$jd" = ran ] || die "cannot write the baseline: lizard $lz, jscpd $jd"
+    if [ "$lz" != ran ] || [ "$jd" != ran ]; then die "cannot write the baseline: lizard $lz, jscpd $jd"; fi
     python3 "$CORE_LIB/gate_baseline.py" write quality-scan "$root" < "$W/violations.json" || exit 2
     cat "$W/out.json"; exit 0
   elif python3 "$CORE_LIB/gate_baseline.py" apply quality-scan "$root" < "$W/violations.json" > "$W/baseline.json"; then
