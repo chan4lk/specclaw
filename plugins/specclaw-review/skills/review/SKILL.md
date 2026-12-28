@@ -30,16 +30,29 @@ Tools: the `specclaw-review` MCP server (`review_run`, `review_verdict`, `memory
      The round file (`review/round-<n>.json`) records `head`. Code merged from the base branch is excluded
      automatically.
    - **Fix proof** (`review.fix_proof`, default `warn`). That `--since` round first checks the fix: the test
-     files the fix added or changed (by `review.test_paths`, with common defaults) run with
-     `review.test_command` (`{files}` expands to them) in a clean checkout of the pre-fix commit, where they
-     must fail, and of HEAD, where they must pass. Any other outcome is `not proven: <reason>`. Set
-     `test_command`, for example `test_command: "pytest -q {files}"` or `"bash {files}"`.
+     files the change's own commits added or changed since the pre-fix commit (by `review.test_paths`, with
+     common defaults; tests a base-branch merge brought in are left out) run with `review.test_command`
+     (`{files}` expands to them) in a clean checkout of the pre-fix commit, where they must fail, and of
+     HEAD, where they must pass. Set `test_command`, for example `test_command: "pytest -q {files}"` or
+     `"bash {files}"`.
+     - `failed: <reason>`: the tests ran here and pass on the pre-fix commit, so they prove nothing. Write a
+       test that fails without the fix. Nothing overrides a failed proof.
+     - `not proven: <reason>`: the proof could not be made here: no `test_command`, no changed test, or the
+       tests fail on HEAD, do not start or time out (a missing database, for example).
+     - A `not proven` gap with changed tests can be closed by a run elsewhere. Once the tests fail on the
+       pre-fix commit and pass on the fix, record it and commit `review/proof.jsonl`:
+       `specclaw-review proof --change <change> --failed-on <pre-fix sha> --passed-on <fix sha> --tests <files> --command '<what ran>'`
+       (the `run` output prints this line filled in). The next `--since` round or `--final` accepts it only
+       when its pre-fix commit is the round's, its tests include the round's, and only records or docs
+       changed after `--passed-on`. A test that skips and exits 0 counts as a pass: make `test_command`
+       fail when its service is missing.
      - The proof is per round. The reviewer decides which findings are fixed: the `--since` re-review
        re-reports a finding or does not.
-     - `block`: a not-proven round re-opens every blocker and major the reviewer closed in it
-       (`carried: fix not proven: <reason>`). A final pass right after a not-proven round checks again.
-     - `warn`: the proof runs the same way, but closed findings stay closed. `not proven: <reason>`
-       (also for a missing `test_command`) is shown on the round file, in the CLI output
+     - `block`: a failed or not-proven round re-opens every blocker and major the reviewer closed in it
+       (`carried: fix proof failed: <reason>` or `carried: fix not proven: <reason>`). A final pass right
+       after such a round checks again.
+     - `warn`: the proof runs the same way, but closed findings stay closed. `failed: <reason>` or
+       `not proven: <reason>` (also for a missing `test_command`) is shown on the round file, in the CLI output
        (`fix-proof (warn): …`), in `review_run`'s `fix_proof_note` and in the verdict line.
      - `off`: no proof runs and nothing is recorded.
      - In `warn` and `block`, a finding whose file does not exist at HEAD (renamed or deleted) is carried
@@ -114,7 +127,7 @@ Settings under `review:` in `.specclaw/config.yaml` that the loop reads beyond m
 |-----|---------|---------|
 | `test_command` | none | Runs the fix's tests; `{files}` expands to them (appended when absent) |
 | `test_paths` | common test globs | Which changed files count as tests for the fix proof |
-| `fix_proof` | `warn` | `block`: an unproven fix keeps findings open. `warn`: report `not proven` and let them close. `off`: no proof. Anything else is an error |
+| `fix_proof` | `warn` | `block`: an unproven fix keeps findings open. `warn`: report `failed` or `not proven` and let them close. `off`: no proof. Anything else is an error |
 | `learn_threshold` | `3` | `learn` proposes a lesson seen in this many changes |
 | `recall_k` | `3` | Lessons the recall hook hands to plan and build |
 
