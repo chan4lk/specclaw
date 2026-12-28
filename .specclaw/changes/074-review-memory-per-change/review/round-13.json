@@ -1,0 +1,111 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 2,
+  "minor": 1
+ },
+ "escalated": [
+  "0d18fe51d384",
+  "12a795e93fd7"
+ ],
+ "files": [
+  "plugins/specclaw-review/bin/specclaw-review",
+  "plugins/specclaw-review/lib/review_memory.py",
+  "plugins/specclaw-review/mcp/server.py",
+  "plugins/specclaw-review/tests/run-review-tests.sh"
+ ],
+ "final": false,
+ "findings": [
+  {
+   "class": "data-loss",
+   "file": "plugins/specclaw-review/lib/review_memory.py",
+   "fp": "0d18fe51d384",
+   "in_delta": true,
+   "line": 90,
+   "message": "A tombstone permanently hides its fingerprint. `load` skips any fp that has a `dropped` record in any file, with no ordering and no way to undo it. Compact also tombstones fps that were dropped only by the size cap or the stale decay, not just retired ones. A lesson recorded again after it was dropped is therefore never visible. The old per-file rewrite did not have this problem, because a later put simply created a new live record. Fix: make a tombstone supersede only records older than itself, for example by comparing the tombstone's date to the entry's `last` date. Or have `put` clear or replace the tombstone in its own file and ignore tombstones in other files for records newer than the drop.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B1",
+   "scenario": "Compact in change 001-a drops cap-excluded fp X, which writes {fp:X,count:0,dropped:true} into 001-a.jsonl. Later a review in change 002-b finds the same issue and `memory_put` writes X into 002-b.jsonl. `load` groups X's records, sees the tombstone, and drops the whole group. `memory query` never returns the lesson and `learn propose` never counts the new occurrence. If the put runs in 001-a instead, it merges into the tombstone entry, so X is still skipped. There is no test for a put after a drop.",
+   "severity": "major",
+   "unclassified": false
+  },
+  {
+   "class": "other",
+   "file": "plugins/specclaw-review/.claude-plugin/plugin.json",
+   "fp": "12a795e93fd7",
+   "in_delta": true,
+   "line": 1,
+   "message": "This diff changes plugin code under plugins/specclaw-review (lib, bin, mcp) and changes the behaviour of compact and load. It touches no plugin.json or marketplace.json version. Bump every plugin.json (.claude-plugin and .codex-plugin) and every marketplace.json entry to the same version, unless an earlier commit in the PR already did.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "R1",
+   "scenario": "The PR merges with the plugin code changed and the versions unchanged. Installed copies of specclaw-review do not update, so the old store-wide rewrite compact keeps running against the new tombstone-aware store layout.",
+   "severity": "major",
+   "unclassified": false
+  },
+  {
+   "class": "other",
+   "file": "plugins/specclaw-review/lib/review_memory.py",
+   "fp": "2bd66b2db11e",
+   "in_delta": true,
+   "line": 209,
+   "message": "Tombstones are never removed, and the cap counts only live entries. Each compact adds count-0 lines to one change file, so the size of the store files is no longer bounded by max_entries. Consider pruning tombstones once no other file holds their fp, or document that they accumulate.",
+   "original_severity": "minor",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B11",
+   "scenario": "After repeated compactions with a low cap, 001-a.jsonl holds thousands of tombstone lines. Each one is still read on every load.",
+   "severity": "minor",
+   "unclassified": false
+  }
+ ],
+ "fix_proof": {
+  "against": "ae259425209db150532d124a57dd614a2829dcfa",
+  "base": "ae259425209db150532d124a57dd614a2829dcfa",
+  "mode": "block",
+  "reason": "1 test file(s) fail on the pre-fix commit ae25942520 and pass on HEAD",
+  "status": "proven",
+  "tests": [
+   "plugins/specclaw-review/tests/run-review-tests.sh"
+  ]
+ },
+ "head": "b8081ea070f8ad9ace8cddeef1ccba74d69105c3",
+ "impact": [
+  ".github/workflows/ci.yml",
+  ".github/workflows/fleet-image.yml",
+  "plugins/specclaw-bf/bin/specclaw-bf-domain-collect",
+  "plugins/specclaw-bf/tests/run-narration-gate-tests.sh",
+  "plugins/specclaw-bf/tests/run-prototype-byte-identity-tests.sh",
+  "plugins/specclaw-bf/tests/run-quality-tests.sh",
+  "plugins/specclaw-dash/hooks/core/scan.ts",
+  "plugins/specclaw-dash/tests/loops.spec.ts",
+  "plugins/specclaw-dash/tests/pane.test.tsx",
+  "plugins/specclaw-dash/tests/scan.spec.ts",
+  "plugins/specclaw-dash/tests/view.spec.ts",
+  "plugins/specclaw-fleet/lib/dispatch.sh",
+  "plugins/specclaw-fleet/lib/feature-run.sh",
+  "plugins/specclaw-fleet/lib/trigger.sh",
+  "plugins/specclaw-fleet/pipelines/dispatch-hosted.yml",
+  "plugins/specclaw-fleet/pipelines/dispatch.yml",
+  "plugins/specclaw-fleet/tests/cases/ac10_pipeline_refs.sh",
+  "plugins/specclaw-fleet/tests/cases/ac10_pipeline_script.sh",
+  "plugins/specclaw-fleet/tests/cases/ac11_config.sh",
+  "plugins/specclaw-fleet/tests/cases/ac15_delivery.sh"
+ ],
+ "model": "sonnet",
+ "passes": [
+  "review"
+ ],
+ "prompt_chars": 35059,
+ "round": 13,
+ "since": "ae25942",
+ "status": "escalate",
+ "system_chars": 11872,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798471433,
+ "ts_start": 1798470967
+}
