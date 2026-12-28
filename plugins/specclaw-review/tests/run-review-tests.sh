@@ -422,6 +422,27 @@ check "fix proof: a test-only round is proven on the code before the change" '[ 
 fptestonly "$TMP/fpt2" 'grep -q "return a" a.py'
 check "fix proof: a test-only round whose test passes before the change too is not proven" '[ "$rc" = 1 ] && [ "$(proof 3 status)" = not_proven ] && [ "$(carried 3)" = 1 ]'
 
+# 075: the proof runs only the tests this change touched. After the branch merges main, base..HEAD also
+# holds main's tests; main's test here fails and leaves a marker if it runs at all.
+printf 'for f; do sh "$f" || exit 1; done\n' > "$TMP/each.sh"
+fpround "$TMP/fpm" "sh $TMP/each.sh {files}"
+mkdir -p tests && echo 'grep -q "a + 2" a.py' > tests/check_fix.sh && fix
+git checkout -q main && mkdir -p tests && printf 'touch "%s"\nexit 1\n' "$TMP/fpm.main-test-ran" > tests/main_only.sh
+git add tests/main_only.sh && git commit -qm "main: its own test" && git checkout -q feat && git merge -q --no-edit main
+out_json '[]'; "$SR" run --change "$CH" --since "$H1" >/dev/null; rc=$?
+check "fix proof after a merge of main runs only the tests this change touched" '[ -f tests/main_only.sh ] && [ "$(git rev-list --count --merges "$H1..HEAD")" = 1 ] && [ "$rc" = 0 ] && [ "$(proof 2 status)" = proven ] && [ "$(field "$RD/round-2.json" "\",\".join(d[\"fix_proof\"][\"tests\"])")" = tests/check_fix.sh ] && [ ! -e "$TMP/fpm.main-test-ran" ]'
+# Fail closed: no merge-base means the change's own tests are unknown, so nothing runs and nothing is proven.
+for how in missing unrelated; do
+  fpround "$TMP/fpmb-$how" "sh {files}"
+  mkdir -p tests && echo 'grep -q "a + 2" a.py' > tests/check_fix.sh && fix
+  case $how in
+    missing) perl -pi -e 's/base_branch: main/base_branch: nosuch/' .specclaw/config.yaml && git commit -qam "no base branch" ;;
+    unrelated) git checkout -q --orphan other && git commit -qm "unrelated history" && git branch -qf main other && git checkout -q feat ;;
+  esac
+  out_json '[]'; "$SR" run --change "$CH" --since "$H1" >/dev/null; rc=$?
+  check "fix proof with no merge-base ($how base branch) is not proven, says why, runs nothing and carries the major" '[ "$rc" = 1 ] && [ "$(proof 2 status)" = not_proven ] && proof 2 reason | grep -q "merge-base" && [ "$(proof 2 tests)" = "[]" ] && [ "$(carried 2)" = 1 ]'
+done
+
 fpround "$TMP/fp5" "sh {files}"
 fix; out_json '[]'; "$SR" run --change "$CH" --since "$H1" >/dev/null
 "$SR" run --change "$CH" --final >/dev/null; rc=$?

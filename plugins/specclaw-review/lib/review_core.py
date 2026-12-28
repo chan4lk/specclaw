@@ -764,6 +764,9 @@ def _run_tests(cfg, sha, tests, cmd):
 def fix_proof(cfg, base):
     """Do the tests added or changed since `base` fail on the pre-fix code and pass on HEAD? Never a silent pass.
 
+    Only tests in this change's own diff against the merge-base with the base branch count; with no
+    merge-base the proof is not proven.
+
     The pre-fix code is `base`'s when the fix changed code. A test-only fix (a test gap the reviewer found)
     guards code the change wrote before `base`, so its tests run on the code before the change: the
     merge-base with the base branch. The commit they ran on is recorded as `against`.
@@ -780,14 +783,20 @@ def fix_proof(cfg, base):
 
     def is_test(f):
         return f.strip() and not is_skip(cfg, f) and any(glob_match(f, p) for p in pats)
+    # base..HEAD also holds whatever a merge of the base branch brought in; only this change's own files count.
+    try:
+        mb = git(cfg.root, "merge-base", base_ref(cfg), "HEAD").strip()
+        own = set(git(cfg.root, "diff", "--name-only", "--no-renames", f"{mb}..HEAD").splitlines())
+    except ReviewError as e:
+        return no(f"the merge-base with the base branch cannot be computed, so this change's own tests are unknown: {e}")
     try:
         changed = git(cfg.root, "diff", "--name-only", "--no-renames", "--diff-filter=AM", f"{base}..HEAD").splitlines()
         code_fix = any(not is_skip(cfg, f) and not is_test(f) for f in changed_files(cfg, base))
-        at = base if code_fix else git(cfg.root, "merge-base", base_ref(cfg), "HEAD").strip()
     except ReviewError as e:
         return no(f"the pre-fix commit {base[:10]} cannot be read: {e}")
+    at = base if code_fix else mb
     rec["against"] = at
-    rec["tests"] = [f for f in changed if is_test(f)]
+    rec["tests"] = [f for f in changed if is_test(f) and f in own]
     if not rec["tests"]:
         return no(f"no test file added or changed since the pre-fix commit {base[:10]}")
     where = f"the pre-fix commit {at[:10]}" if code_fix else f"{at[:10]}, the code before the change (a test-only fix)"

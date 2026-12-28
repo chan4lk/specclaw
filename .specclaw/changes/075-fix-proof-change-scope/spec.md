@@ -54,5 +54,6 @@ File map:
 - `plugins/specclaw-review/lib/review_core.py` — `fix_proof()`: compute the merge-base first (fail
   closed), intersect the test list, reuse it as the test-only `against`.
 - `plugins/specclaw-review/tests/run-review-tests.sh` — AC-1 and AC-3 cases.
+- `plugins/specclaw-review/skills/review/SKILL.md` — one sentence on the selection and the no-merge-base case.
 - Version files listed under `plugin.version_files` plus the other `plugin.json` manifests and
   `.claude-plugin/marketplace.json` — AC-5.

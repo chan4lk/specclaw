@@ -30,9 +30,11 @@ Tools: the `specclaw-review` MCP server (`review_run`, `review_verdict`, `memory
      The round file (`review/round-<n>.json`) records `head`. Code merged from the base branch is excluded
      automatically.
    - **Fix proof** (`review.fix_proof`, default `warn`). That `--since` round first checks the fix: the test
-     files the fix added or changed (by `review.test_paths`, with common defaults) run with
+     files the fix added or changed (by `review.test_paths`, with common defaults; only files in the change's own
+     diff against the merge-base with the base branch, so tests a base-branch merge brought in never run) run with
      `review.test_command` (`{files}` expands to them) in a clean checkout of the pre-fix commit, where they
-     must fail, and of HEAD, where they must pass. Any other outcome is `not proven: <reason>`. Set
+     must fail, and of HEAD, where they must pass. Any other outcome is `not proven: <reason>`, including no
+     merge-base with the base branch (then nothing runs). Set
      `test_command`, for example `test_command: "pytest -q {files}"` or `"bash {files}"`.
      - The proof is per round. The reviewer decides which findings are fixed: the `--since` re-review
        re-reports a finding or does not.
