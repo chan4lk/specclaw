@@ -13,8 +13,8 @@ path, then bump the version.
 
 ### Wave 1
 
-- [ ] `T1` — Scope fix-proof tests to the change's own diff, fail closed without a merge-base (AC-1, AC-2, AC-3, AC-4)
-  - Files: plugins/specclaw-review/lib/review_core.py, plugins/specclaw-review/tests/run-review-tests.sh
+- [x] `T1` — Scope fix-proof tests to the change's own diff, fail closed without a merge-base (AC-1, AC-2, AC-3, AC-4)
+  - Files: plugins/specclaw-review/lib/review_core.py, plugins/specclaw-review/tests/run-review-tests.sh, plugins/specclaw-review/skills/review/SKILL.md
   - Estimate: small
   - Kind: backend
   - Context: 40000
@@ -25,7 +25,7 @@ path, then bump the version.
 
 ### Wave 2
 
-- [ ] `T2` — Bump every plugin and marketplace version (AC-5)
+- [x] `T2` — Bump every plugin and marketplace version (AC-5)
   - Files: .claude-plugin/marketplace.json, plugins/specclaw/.claude-plugin/plugin.json, plugins/specclaw/.codex-plugin/plugin.json, plugins/specclaw-bf/.claude-plugin/plugin.json, plugins/specclaw-bf/.codex-plugin/plugin.json, plugins/specclaw-sync/.claude-plugin/plugin.json, plugins/specclaw-sync/.codex-plugin/plugin.json, plugins/specclaw-extras/.claude-plugin/plugin.json, plugins/specclaw-extras/.codex-plugin/plugin.json, plugins/specclaw-review/.claude-plugin/plugin.json, plugins/specclaw-review/.codex-plugin/plugin.json, plugins/specclaw-fleet/.claude-plugin/plugin.json, plugins/specclaw-fleet/.codex-plugin/plugin.json, plugins/specclaw-dash/.claude-plugin/plugin.json, plugins/specclaw-dash/.codex-plugin/plugin.json
   - Estimate: small
   - Kind: config
