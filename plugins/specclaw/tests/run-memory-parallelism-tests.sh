@@ -13,7 +13,8 @@
 #          short timeout fails open (exit 0, warns, prints `none`).
 #     AC5: dead-PID slot is reclaimed on the next acquire (fast, no full wait).
 #     AC6: release frees a slot; status reflects held/max; re-acquire reuses it.
-#     078: racing acquirers on one slot: exactly one holder per round.
+#     078: racing acquirers on one slot: exactly one holder per round, with
+#          uutils mkdir's exists()/mkdir(2) window held open by a shim.
 #
 # The budget reads MemAvailable from SPECCLAW_MEMINFO_PATH (defaults to
 # /proc/meminfo) so it can be fed a deterministic fixture here.
@@ -262,15 +263,30 @@ assert_eq "AC6 re-acquire reuses slot-1" "slot-1" "$slot"
 "$LOCK" "$l3" release slot-1 2>/dev/null || true
 echo
 
-# 078 — racing acquirers on one slot: exactly one holder. 8 acquirers per round
-# start together from a flock(2) gate, 40 rounds, one pass each (timeout 0).
-# Each is sourced in a subshell, so the slot's pid ($$) is this live suite
-# shell: a subprocess's own pid dies when it exits and its slot reads as stale
-# (learnings L8). A plain `mkdir` claim let two win on uutils coreutils.
+# 078 — racing acquirers on one slot: exactly one holder. 8 acquirers per round,
+# 40 rounds, one pass each (timeout 0). Each is sourced in a subshell, so the
+# slot's pid ($$) is this live suite shell: a subprocess's own pid dies when it
+# exits and its slot reads as stale (learnings L8).
+# The race: uutils coreutils 0.10.0 `mkdir` (Ubuntu 26.04) checks exists(), then
+# calls mkdir(2) and takes EEXIST on a directory as success, so two creates that
+# both pass the check both win. That window is microseconds and racer start
+# jitter is milliseconds, so a plain race hits it in a few rounds per hundred.
+# The shim below is that mkdir with the window held open: the flock(2) gate sits
+# between the check and mkdir(2), so every racer that reaches the claim before
+# the gate opens is inside the window together.
 echo "--- Case 7 (078): racing acquirers on one slot, exactly one holder ---"
 gate7="$WORK/race/gate"
-mkdir -p "$WORK/race"
+mkdir -p "$WORK/race/shim"
 : > "$gate7"
+cat > "$WORK/race/shim/mkdir" <<'EOF'
+#!/usr/bin/env bash
+[[ "$1" == -p ]] && exec "$REAL_MKDIR" "$@"
+[[ -e "$1" ]] && { echo "mkdir: cannot create directory '$1': File exists" >&2; exit 1; }
+perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; flock($f, LOCK_SH)' "$GATE7"
+"$REAL_MKDIR" "$1" 2>/dev/null || [[ -d "$1" ]]
+EOF
+chmod +x "$WORK/race/shim/mkdir"
+REAL_MKDIR="$(command -v mkdir)"
 bad7=""
 for (( r = 1; r <= 40; r++ )); do
   l7="$WORK/race/$r/.specclaw"  # a fresh pool per round: its first claim races hardest
@@ -281,13 +297,12 @@ for (( r = 1; r <= 40; r++ )); do
   pids7=()
   for (( i = 1; i <= 8; i++ )); do
     ( exec 7<&-
-      perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; flock($f, LOCK_SH)' "$gate7"
-      export SPECCLAW_BROWSER_LOCK_TIMEOUT=0
+      export SPECCLAW_BROWSER_LOCK_TIMEOUT=0 GATE7="$gate7" REAL_MKDIR PATH="$WORK/race/shim:$PATH"
       # shellcheck source=/dev/null
       . "$LOCK" "$l7" acquire > "$WORK/race/r$r.$i" 2>/dev/null ) &
     pids7+=("$!")
   done
-  sleep 0.3  # start gate: lets the racers queue on it; a late racer only races less
+  sleep 0.3  # start gate: lets the racers reach it; a late racer only races less
   exec 7<&-
   wait "${pids7[@]}"
   won=$(cat "$WORK"/race/r"$r".* | grep -cx slot-1)

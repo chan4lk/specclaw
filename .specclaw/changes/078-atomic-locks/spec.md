@@ -30,9 +30,14 @@ grant the same lock to two acquirers. This change makes each acquire one atomic 
   line that names the reason and exits 1. If the browser lock cannot take its guard, `acquire`
   warns, prints `none` and exits 0. That is its existing fail-open path, and no slot is claimed.
   Neither lock falls back to a plain `mkdir`.
-- **FR-6** Each lock's suite has a stress case. Every round starts 8 acquirers at once from a
-  `flock(2)` gate, and every round must end with exactly one holder: one change-lock `acquire`
-  exiting 0, or one `slot-1` from a single-slot browser pool.
+- **FR-6** Each lock's suite has a stress case with 8 acquirers per round, and every round must
+  end with exactly one holder: one change-lock `acquire` exiting 0, or one `slot-1` from a
+  single-slot browser pool. The change-lock racers start together from a `flock(2)` gate. The
+  browser racers run with a `mkdir` shim that behaves as uutils 0.10.0 does (exists check, then
+  mkdir(2), EEXIST on a directory counts as success) and waits on the `flock(2)` gate between the
+  check and mkdir(2), so the racers that reach the claim are inside that window together. A plain
+  race hits the window in a few rounds per hundred, because racer start jitter is milliseconds and
+  the window is microseconds.
 
 ### Non-Functional Requirements
 
@@ -47,7 +52,7 @@ grant the same lock to two acquirers. This change makes each acquire one atomic 
   (100 rounds, 8 racers) shows 0 rounds with more than one holder for both locks. Before the fix:
   change lock 99/100 (uutils) and 99/100 (GNU), browser lock 24/100 (uutils) and 0/100 (GNU).
 - **AC-2** Both stress cases pass with the fix. With the scripts reverted to `origin/main` (plain
-  `mkdir`), both fail on Ubuntu 26.04.
+  `mkdir`), both fail on every run on Ubuntu 26.04.
 - **AC-3** `run-change-lock-tests.sh`, `run-memory-parallelism-tests.sh` and
   `run-long-orchestration-tests.sh` pass, on WSL Ubuntu 26.04 and on Git Bash.
 - **AC-4** With `perl` hidden from `PATH`, change-lock `acquire` exits 1 with the guard error and

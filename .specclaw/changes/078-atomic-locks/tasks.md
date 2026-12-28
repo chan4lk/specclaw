@@ -13,7 +13,7 @@ guard in both lock scripts makes them pass. Then the version bump.
 
 ### Wave 1 — the guard and its stress cases
 
-- [ ] `T1` — flock(2) claim guard in change-lock and browser-lock; racing-acquirer stress cases (AC-1, AC-2, AC-3, AC-4)
+- [x] `T1` — flock(2) claim guard in change-lock and browser-lock; racing-acquirer stress cases (AC-1, AC-2, AC-3, AC-4)
   - Files: plugins/specclaw/bin/specclaw-change-lock, plugins/specclaw/bin/specclaw-browser-lock, plugins/specclaw/tests/run-change-lock-tests.sh, plugins/specclaw/tests/run-memory-parallelism-tests.sh
   - Estimate: small
   - Kind: backend
@@ -38,3 +38,6 @@ guard in both lock scripts makes them pass. Then the version bump.
 - `[x]` Complete
 - `[!]` Failed
 - `[>]` Deferred
+
+## Status Log
+- 2026-12-28 22:54 UTC — T1: pending → complete
