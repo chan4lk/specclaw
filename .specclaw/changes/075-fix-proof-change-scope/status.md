@@ -13,7 +13,7 @@
 | Design | ⏳ Pending |  |
 | Tasks | ✅ Done |  |
 | Build | ✅ Done |  |
-| Verify | ⏳ Pending |  |
+| Verify | ✅ Passed | PASS |
 
 ## Task Progress
 

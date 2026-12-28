@@ -18,7 +18,8 @@ against the change's 27). The proof timed out at 900 s every round and the carri
 
 - **FR-1** The proof's tests are the test files in the `{base}..HEAD` list that are also in
   `git diff --name-only {merge-base}..HEAD`, the change's own diff against
-  `git merge-base <base_ref(cfg)> HEAD`.
+  `git merge-base <base_ref(cfg)> HEAD`, or in `git diff --name-only $(git merge-base <base_ref(cfg)> base)..base`,
+  the change's diff at the pre-fix commit. The same set decides whether the fix changed code.
 - **FR-2** If the merge-base cannot be computed (base branch missing, no common history), the proof is
   `not_proven`, runs no test, and its reason says the merge-base could not be computed.
 - **FR-3** A test-only fix still runs on the code before the change; that commit is the same merge-base.
