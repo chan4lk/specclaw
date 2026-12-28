@@ -8,7 +8,7 @@ description: Use when a build is finished and the user asks whether it is done o
 
 1. `specclaw-validate-change .specclaw <change> verify`. Stop if it fails.
 2. Run the configured test, lint and build commands (`config.yaml`, or the project's standard ones); record each command and exit code. Each of these is a FAIL on any non-zero exit:
-   - `specclaw-preset-check .`: name each `violations` entry; baselined ones pass.
+   - `specclaw-preset-check .`: name each `violations` entry; `baseline.baselined`/`stale` entries pass.
    - `specclaw-quality-scan . --gate`: name `baseline.new`, else the `high` functions and duplicates; exit 2: tool not run, bad baseline.
    - `specclaw-verify size .specclaw <change>`: exit 1 is over `pr.size_cap` with no `Size waiver:` line, exit 2 could not count. Record its line, including any split note.
 3. Screenshots, saved under `.specclaw/changes/<change>/shots/`:

@@ -153,6 +153,7 @@ done
 mkdir -p "$TMP/i" && "$BIN/specclaw-init" "$TMP/i" demo d >/dev/null
 check "AC-6 init scaffolds .specclaw/presets/README.md from the template" 'cmp -s "$TMP/i/.specclaw/presets/README.md" "$PLUGIN_DIR/templates/presets-README.md"'
 check "AC-7 lean build reads presets via specclaw-presets" 'grep -q "specclaw-presets .specclaw" "$PLUGIN_DIR/skills/build/SKILL.md" && ! grep -q "presets/base.md" "$PLUGIN_DIR/skills/build/SKILL.md"'
+check "076 FR-8 lean verify says baselined and stale entries pass" 'grep -q "baseline.baselined.*stale.*pass" "$PLUGIN_DIR/skills/verify/SKILL.md"'
 
 # Security rules, base: base.md carries a Security section with one rule per keyword; a missing one is named.
 # The list is kept by hand on purpose: a guard derived from base.md itself could never catch a deletion.
