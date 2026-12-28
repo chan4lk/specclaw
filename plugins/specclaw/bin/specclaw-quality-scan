@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # specclaw-quality-scan — duplication and complexity hotspots as compact JSON.
 #
-# Usage: specclaw-quality-scan [<root>] [--gate]
+# Usage: specclaw-quality-scan [<root>] [--gate] [--write-baseline]
 #
 # Runs jscpd (duplication) and lizard (complexity, function length) over the
 # project's measured files — the same enumeration, exclusions and runners as
@@ -14,8 +14,12 @@
 #   tools.<t>     ran | not_run | parse_error — a tool that did not run never
 #                 reports zero; its section is empty and says why here.
 #
+# Baseline: with --gate and .specclaw/gate-baseline.json, only violations not in
+#   it fail; baseline.{new,baselined,stale} list them. --write-baseline records the
+#   current violations (lib/gate_baseline.py, shared with specclaw-preset-check).
+#
 # Exit: 0 (or, with --gate, below every _high threshold); 1 --gate failed;
-#       2 --gate with a tool not run, or a usage error.
+#       2 --gate with a tool not run or an untrusted baseline, or a usage error.
 
 set -euo pipefail
 
@@ -27,11 +31,12 @@ CORE_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd)"
 # shellcheck disable=SC1091  # sourced lib, resolved at runtime
 . "$CORE_LIB/quality-scan.sh"
 
-root="." gate=false
+root="." gate=false write_baseline=false
 while [ $# -gt 0 ]; do
   case "$1" in
     --gate) gate=true ;;
-    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+    --write-baseline) write_baseline=true ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
     -*) die "unknown option: $1" ;;
     *) root="$1" ;;
   esac
@@ -107,9 +112,36 @@ jq -n --arg lz "$lz" --arg jd "$jd" --argjson th "$thresholds" --argjson gate "$
              else "pass" end)
     }' > "$W/out.json"
 
+# Change 076: the gate's violations, keyed for the baseline. They exist exactly when
+# today's gate fails: each rule a function breaks, and while duplication is over its
+# limit each clone pair (or one stand-in when no pair is listed).
+baseline="$root/.specclaw/gate-baseline.json"
+if $write_baseline || { $gate && [ "$(jq -r .gate "$W/out.json")" != not_run ] && { [ -e "$baseline" ] || [ -L "$baseline" ]; }; }; then
+  jq --argjson th "$thresholds" '[
+    (.functions[] | (select(.ccn > $th.complexity_high) | {rule: "complexity", file: (.file | tostring), symbol: (.name | tostring), ccn}),
+                    (select(.length > $th.function_length_high) | {rule: "function_length", file: (.file | tostring), symbol: (.name | tostring), length})),
+    (select(.totals.duplication_pct > $th.duplication_high)
+     | if (.duplicates | length) > 0
+       then .duplicates[] | ([.a.file, .b.file] | map(tostring) | sort) as $p | {rule: "duplicate", file: $p[0], symbol: $p[1], lines}
+       else {rule: "duplication", file: ".", symbol: "", duplication_pct: .totals.duplication_pct} end)
+  ]' "$W/out.json" > "$W/violations.json"
+  if $write_baseline; then
+    [ "$lz" = ran ] && [ "$jd" = ran ] || die "cannot write the baseline: lizard $lz, jscpd $jd"
+    python3 "$CORE_LIB/gate_baseline.py" write quality-scan "$root" < "$W/violations.json" || exit 2
+    cat "$W/out.json"; exit 0
+  elif python3 "$CORE_LIB/gate_baseline.py" apply quality-scan "$root" < "$W/violations.json" > "$W/baseline.json"; then
+    jq --slurpfile b "$W/baseline.json" '.baseline = $b[0] | .gate = (if ($b[0].new | length) > 0 then "fail" else "pass" end)' \
+      "$W/out.json" > "$W/gated.json"
+    mv "$W/gated.json" "$W/out.json"
+  else
+    jq '.gate = "baseline_error"' "$W/out.json" > "$W/gated.json"
+    mv "$W/gated.json" "$W/out.json"
+  fi
+fi
+
 cat "$W/out.json"
 case "$(jq -r .gate "$W/out.json")" in
   fail) exit 1 ;;
-  not_run) exit 2 ;;
+  not_run|baseline_error) exit 2 ;;
   *) exit 0 ;;
 esac
