@@ -34,7 +34,7 @@ Screenshots: none, because this is not a UI change. E2E: not configured.
 
 ## After merging upstream main (#148, #150)
 
-**Merged:** 2026-12-28. Merges 84e6738 (#148, 48cc832) and c9df5ec (#150, 15d7cf9); code at 46c70f2, final pass at 13da960.
+**Merged:** 2026-12-28. Merges 84e6738 (#148, 48cc832) and c9df5ec (#150, 15d7cf9); code at 46c70f2, tests at 64f161c, final pass at 64f161c.
 
 - Versions stay 0.9.23 (main is 0.9.22).
 - `fix_proof` keeps #148's structure and statuses, with 075's own-files rule on top. `failed` is used only when the tests pass on the pre-fix code. `against` is recorded before the `test_command` check. The `_gone` filter stays. The tests and the code-fix check both come from `changed_files(cfg, base)` (the change's own commits, as the review sees them), narrowed to `own`. `own` is the merge-base..HEAD diff plus `mb_base..base`. A missing merge-base stays `not_proven` and names the merge-base. AC-1's selection line is now `changed = [f for f in changed_files(cfg, base) if f in own]`.
@@ -55,4 +55,12 @@ Screenshots: none, because this is not a UI change. E2E: not configured.
 
 **Local review after the merge:** round 7 (`--since de7c35c`, sonnet) was clean, 0/0/0. It saw only the non-merge commit, because `--since` reads `--no-merges --first-parent`. Round 8 (`--final`, opus) reviewed the whole diff against 15d7cf9, including the resolved `fix_proof`, and was clean, 0/0/0. Verdict: `Review: CLEAN — 8 rounds, final pass 13da96079a, models sonnet/opus; last round 0/0/0 b/M/m`.
 
-**Open gap:** under main's selection, a base-branch merge never adds tests, so the own-files rule matters for the tests only when a base-branch test arrives as a non-merge commit, such as a cherry-pick. No row covers that case. A row is ready that fails under the tests-only mutant and passes on the merged code. Adding it is a test change after the final pass, so it needs one more `--final`. It is held for a decision.
+**Gap closed (64f161c, test only):** under main's selection a merge never adds tests, so the own-files filter on the tests matters only when a base-branch test arrives as a non-merge commit, such as a cherry-pick. Before 64f161c no row failed when `f in own` was dropped for the tests only. The new row "fix proof: a base-branch test cherry-picked onto the branch is not the change's own and never runs" covers it.
+
+| Command | Exit | Result |
+|---|---|---|
+| fix-proof block at 64f161c, merged code | 0 | 43 PASS |
+| fix-proof block at 64f161c, mutant: `f in own` dropped for the tests only | 1 | the cherry-picked-test row FAILs |
+| `bash plugins/specclaw-review/tests/run-review-tests.sh` (WSL, 64f161c) | 0 | 178 PASS, 0 FAIL |
+
+Round 9 (`--final`, opus) was `not_run`, because the backend exited 0 but its output held no JSON array of findings, so it gave no verdict. Round 10 (`--final`, opus, same head 64f161c) reviewed the whole diff against 15d7cf9 and was clean, 0/0/0.
