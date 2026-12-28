@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # specclaw-change-lock — per-change dispatch lock (change 038).
-# Part of the specclaw skill. Bash + coreutils only.
+# Part of the specclaw skill. Bash + coreutils, plus perl for flock(2).
 #
 # Prevents two separate dispatches (a plan fork and a build dispatch, a verify
 # fork and a pr fork) from racing against the same change's files. This is
@@ -129,6 +129,17 @@ json_get() {
   fi
 }
 
+# Take an exclusive flock(2) on directory <dir>, held on fd 9 until this process
+# exits. Every acquire and release runs under it, so the check, the stale clear
+# and the claim are one step. `mkdir` alone is not an atomic test-and-set: uutils
+# coreutils 0.10.0 (Ubuntu 26.04) reports success when mkdir(2) fails with EEXIST
+# and the directory exists, so two racing creates can both win. perl, not python3
+# (Windows Python has no fcntl) and not flock(1) (absent on macOS).
+claim_guard() {
+  { exec 9<"$1"; } 2>/dev/null &&
+    perl -MFcntl=:flock -e 'open(my $fh, "<&=", 9) or exit 1; flock($fh, LOCK_EX) or exit 1' 2>/dev/null
+}
+
 lock_dir_for() {
   local specclaw_dir="$1" change="$2"
   echo "$specclaw_dir/changes/$change/.lock"
@@ -155,6 +166,11 @@ cmd_acquire() {
   if ! mkdir -p "$(dirname "$lock_dir")" 2>/dev/null; then
     warn "change-lock: cannot create '$(dirname "$lock_dir")' — proceeding without a lock"
     return 0
+  fi
+
+  if ! claim_guard "$(dirname "$lock_dir")"; then
+    err "change-lock: cannot take the claim guard for '$change' (needs perl with flock(2)). Refusing: mkdir alone is not an atomic lock on every host."
+    return 1
   fi
 
   if mkdir "$lock_dir" 2>/dev/null; then
@@ -239,6 +255,8 @@ EOF
 cmd_release() {
   local specclaw_dir="$1" change="$2"
   local lock_dir; lock_dir="$(lock_dir_for "$specclaw_dir" "$change")"
+  # Not mid-claim by another acquire. No guard (no change dir, no perl): remove anyway.
+  claim_guard "$(dirname "$lock_dir")" || true
   rm -rf "$lock_dir" 2>/dev/null || true
   return 0
 }

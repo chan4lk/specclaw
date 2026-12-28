@@ -13,8 +13,9 @@
 #        after a recorded build failure
 #   AC6  specclaw-pr / specclaw-azdo-pr refuse when locked, and release via
 #        their EXIT trap on a `die` path
+#   078  racing acquirers: exactly one holder per round
 #
-# Plain bash + coreutils only. Run from anywhere:
+# Plain bash + coreutils, plus perl for the race start gate. Run from anywhere:
 #   bash plugins/specclaw/tests/run-change-lock-tests.sh
 # Exits non-zero if any case fails.
 
@@ -252,6 +253,42 @@ for pair in "specclaw-pr:$PR_BIN" "specclaw-azdo-pr:$AZDO_PR_BIN"; do
   st6b="$(cd "$GPROJ6" && bash "$LOCK" .specclaw status c6 2>/dev/null)"
   assert_eq "6e $name's EXIT trap released the lock after a die" "unlocked" "$st6b"
 done
+echo
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Case 7 (078) — racing acquirers: exactly one holder. 8 acquirers per round
+# start together from a flock(2) gate, 30 rounds. A plain `mkdir` claim let
+# several win on uutils coreutils (Ubuntu 26.04); the claim guard must not.
+# ─────────────────────────────────────────────────────────────────────────────
+echo "--- Case 7: racing acquirers, exactly one holder ---"
+S7="$WORK/c7/.specclaw"
+mkdir -p "$S7/changes/c7"
+GATE7="$WORK/c7/gate"
+: > "$GATE7"
+bad7=""
+for (( r = 1; r <= 30; r++ )); do
+  exec 7<"$GATE7"
+  perl -MFcntl=:flock -e 'open(my $f, "<&=", 7) or exit 1; flock($f, LOCK_EX) or exit 1'
+  pids7=()
+  for (( i = 1; i <= 8; i++ )); do
+    ( exec 7<&-
+      perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; flock($f, LOCK_SH)' "$GATE7"
+      "$LOCK" "$S7" acquire c7 --phase build >/dev/null 2>&1
+      echo "$?" > "$WORK/c7/r$r.$i" ) &
+    pids7+=("$!")
+  done
+  sleep 0.3  # start gate: lets the racers queue on it; a late racer only races less
+  exec 7<&-
+  wait "${pids7[@]}"
+  won=$(grep -lx 0 "$WORK"/c7/r"$r".* | wc -l)
+  [[ $((won)) -eq 1 ]] || bad7="$bad7 r$r:$((won))"
+  "$LOCK" "$S7" release c7 >/dev/null 2>&1
+done
+if [[ -z "$bad7" ]]; then
+  pass "7a every round had exactly one holder (30 rounds x 8 racers)"
+else
+  fail "7a rounds with other than one holder (round:holders):$bad7"
+fi
 echo
 
 # ─────────────────────────────────────────────────────────────────────────────

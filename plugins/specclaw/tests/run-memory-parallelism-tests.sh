@@ -13,11 +13,12 @@
 #          short timeout fails open (exit 0, warns, prints `none`).
 #     AC5: dead-PID slot is reclaimed on the next acquire (fast, no full wait).
 #     AC6: release frees a slot; status reflects held/max; re-acquire reuses it.
+#     078: racing acquirers on one slot: exactly one holder per round.
 #
 # The budget reads MemAvailable from SPECCLAW_MEMINFO_PATH (defaults to
 # /proc/meminfo) so it can be fed a deterministic fixture here.
 #
-# Plain bash + coreutils — no jq/bats/npm. Run from anywhere:
+# Plain bash + coreutils (perl for the race start gate) — no jq/bats/npm. Run from anywhere:
 #   bash plugins/specclaw/tests/run-memory-parallelism-tests.sh
 # Exits non-zero if any case fails.
 
@@ -259,6 +260,45 @@ assert_eq "AC6 status after release" "0/2" "$("$LOCK" "$l3" status)"
 slot="$("$LOCK" "$l3" acquire 2>/dev/null)"
 assert_eq "AC6 re-acquire reuses slot-1" "slot-1" "$slot"
 "$LOCK" "$l3" release slot-1 2>/dev/null || true
+echo
+
+# 078 — racing acquirers on one slot: exactly one holder. 8 acquirers per round
+# start together from a flock(2) gate, 40 rounds, one pass each (timeout 0).
+# Each is sourced in a subshell, so the slot's pid ($$) is this live suite
+# shell: a subprocess's own pid dies when it exits and its slot reads as stale
+# (learnings L8). A plain `mkdir` claim let two win on uutils coreutils.
+echo "--- Case 7 (078): racing acquirers on one slot, exactly one holder ---"
+gate7="$WORK/race/gate"
+mkdir -p "$WORK/race"
+: > "$gate7"
+bad7=""
+for (( r = 1; r <= 40; r++ )); do
+  l7="$WORK/race/$r/.specclaw"  # a fresh pool per round: its first claim races hardest
+  mkdir -p "$l7"
+  printf 'verify:\n  playwright:\n    max_browsers: 1\n' > "$l7/config.yaml"
+  exec 7<"$gate7"
+  perl -MFcntl=:flock -e 'open(my $f, "<&=", 7) or exit 1; flock($f, LOCK_EX) or exit 1'
+  pids7=()
+  for (( i = 1; i <= 8; i++ )); do
+    ( exec 7<&-
+      perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; flock($f, LOCK_SH)' "$gate7"
+      export SPECCLAW_BROWSER_LOCK_TIMEOUT=0
+      # shellcheck source=/dev/null
+      . "$LOCK" "$l7" acquire > "$WORK/race/r$r.$i" 2>/dev/null ) &
+    pids7+=("$!")
+  done
+  sleep 0.3  # start gate: lets the racers queue on it; a late racer only races less
+  exec 7<&-
+  wait "${pids7[@]}"
+  won=$(cat "$WORK"/race/r"$r".* | grep -cx slot-1)
+  [[ $((won)) -eq 1 ]] || bad7="$bad7 r$r:$((won))"
+  "$LOCK" "$l7" release slot-1 2>/dev/null || true
+done
+if [[ -z "$bad7" ]]; then
+  pass "078 every round had exactly one holder of slot-1 (40 rounds x 8 racers)"
+else
+  fail "078 rounds with other than one holder (round:holders):$bad7"
+fi
 echo
 
 echo "=================================================="
