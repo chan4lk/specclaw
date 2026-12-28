@@ -204,7 +204,7 @@ check "076 AC-5 no baseline file: exit 1 and today's report keys" '[ $r = 1 ] &&
 pc --write-baseline > /dev/null; r=$?
 check "076 --write-baseline keys each violation on tool, rule, file and symbol, no line" '[ $r = 0 ] && grep -qF "{\"tool\": \"preset-check\", \"rule\": \"comment\", \"file\": \"src/b.ts\", \"symbol\": \"// old note\", \"count\": 1}" "$BL" && grep -qF "\"rule\": \"max_lines\", \"file\": \"src/long.py\", \"symbol\": \"\"" "$BL" && ! grep -q "\"line\"" "$BL"'
 pc > "$TMP/o1"; r=$?
-check "076 AC-2 baselined violations pass and are listed as baselined" '[ $r = 0 ] && [ "$(pj "$TMP/o1" "len(d[\"violations\"]), len(d[\"baseline\"][\"baselined\"]), d[\"baseline\"][\"stale\"]")" = "(0, 2, [])" ]'
+check "076 AC-2 baselined violations pass and are listed as baselined" '[ $r = 0 ] && [ "$(pj "$TMP/o1" "len(d[\"violations\"]), len(d[\"baseline\"][\"baselined\"]), d[\"baseline\"][\"stale\"]")" = "0 2 []" ]'
 printf 'export const a = 0\n\nexport const z = 1\n// old note\nexport const b = 2\n' > "$TMP/c/src/b.ts"
 check "076 AC-2 a baselined comment moved to another line stays baselined" '[ "$(rc)" = 0 ]'
 printf '// old note\n// new note\nexport const b = 2\n' > "$TMP/c/src/b.ts"; pc > "$TMP/o2"; r=$?
