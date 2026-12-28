@@ -194,6 +194,34 @@ for st in dotnet python node nextjs react-spa; do
   done
 done
 
+# Change 076: .specclaw/gate-baseline.json. pj prints a Python expression over the report d.
+BL="$TMP/c/.specclaw/gate-baseline.json"
+pj() { python3 -c "import json, sys; d = json.load(open(sys.argv[1])); print($2)" "$1"; }
+pc() { "$BIN/specclaw-preset-check" "$TMP/c" "$@" 2>"$TMP/pc.err"; }
+bfix() { fixture; mkdir -p "$TMP/c/.specclaw"; printf '// old note\nexport const b = 2\n' > "$TMP/c/src/b.ts"; seq 81 | sed 's/^/x = /' > "$TMP/c/src/long.py"; }
+bfix; pc > "$TMP/o0"; r=$?
+check "076 AC-5 no baseline file: exit 1 and today's report keys" '[ $r = 1 ] && [ "$(pj "$TMP/o0" "sorted(d)")" = "['"'comments', 'files_checked', 'max_lines', 'root', 'violations'"']" ] && [ "$(pj "$TMP/o0" "len(d[\"violations\"])")" = 2 ]'
+pc --write-baseline > /dev/null; r=$?
+check "076 --write-baseline keys each violation on tool, rule, file and symbol, no line" '[ $r = 0 ] && grep -qF "{\"tool\": \"preset-check\", \"rule\": \"comment\", \"file\": \"src/b.ts\", \"symbol\": \"// old note\", \"count\": 1}" "$BL" && grep -qF "\"rule\": \"max_lines\", \"file\": \"src/long.py\", \"symbol\": \"\"" "$BL" && ! grep -q "\"line\"" "$BL"'
+pc > "$TMP/o1"; r=$?
+check "076 AC-2 baselined violations pass and are listed as baselined" '[ $r = 0 ] && [ "$(pj "$TMP/o1" "len(d[\"violations\"]), len(d[\"baseline\"][\"baselined\"]), d[\"baseline\"][\"stale\"]")" = "(0, 2, [])" ]'
+printf 'export const a = 0\n\nexport const z = 1\n// old note\nexport const b = 2\n' > "$TMP/c/src/b.ts"
+check "076 AC-2 a baselined comment moved to another line stays baselined" '[ "$(rc)" = 0 ]'
+printf '// old note\n// new note\nexport const b = 2\n' > "$TMP/c/src/b.ts"; pc > "$TMP/o2"; r=$?
+check "076 AC-1 a new violation fails beside baselined ones" '[ $r = 1 ] && [ "$(pj "$TMP/o2" "[v[\"text\"] for v in d[\"violations\"]]")" = "['"'// new note'"']" ]'
+printf '// old note\n// old note\nexport const b = 2\n' > "$TMP/c/src/b.ts"
+check "076 AC-1 a second violation with a baselined key is new (counts)" '[ "$(rc)" = 1 ]'
+printf 'export const b = 2\n' > "$TMP/c/src/b.ts"; pc > "$TMP/o3"; r=$?
+check "076 AC-3 an entry that no longer occurs is stale and does not fail" '[ $r = 0 ] && [ "$(pj "$TMP/o3" "[(s[\"file\"], s[\"symbol\"], s[\"count\"]) for s in d[\"baseline\"][\"stale\"]]")" = "[('"'src/b.ts', '// old note'"', 1)]" ]'
+printf '{"version": 1, "entries": [\n  {"tool": "quality-scan", "rule": "complexity", "file": "src/x.ts", "symbol": "f", "count": 1}\n]}\n' > "$BL"
+pc --write-baseline > /dev/null
+check "076 --write-baseline keeps the other tool's entries" 'grep -qF "\"tool\": \"quality-scan\"" "$BL" && grep -qF "\"rule\": \"max_lines\"" "$BL" && ! grep -qF "old note" "$BL"'
+for bad in 'not json' '{"version": 2, "entries": []}' '{"version": 1, "entries": [{"tool": "preset-check", "rule": "comment"}]}' '{"version": 1, "entries": [{"tool": "preset-check", "rule": "max_lines", "file": "src/long.py", "symbol": "", "count": 0}]}'; do
+  bfix; printf '%s\n' "$bad" > "$BL"; cp "$BL" "$TMP/bl.before"
+  pc > /dev/null; r=$?; pc --write-baseline > /dev/null; w=$?
+  check "076 AC-4 malformed baseline fails closed (exit 2, named), write refused: $bad" '[ $r = 2 ] && grep -q "gate-baseline.json" "$TMP/pc.err" && [ $w = 2 ] && cmp -s "$BL" "$TMP/bl.before"'
+done
+
 echo
 [ "$FAILS" -eq 0 ] && echo "All preset-check tests passed (${SKIPS} skipped)." || echo "$FAILS failure(s)."
 exit $((FAILS > 0))

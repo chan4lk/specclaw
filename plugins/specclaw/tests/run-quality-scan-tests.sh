@@ -100,6 +100,46 @@ ln -s "$BASH" "$TMP/bare/bash"
 out="$(cd "$TMP/p" && PATH="$TMP/bare" "$SCAN" . --gate)"; rc=$?
 check "edge: tools absent → not_run and --gate exits 2" '[ "$rc" = 2 ] && [ "$(jq -r .tools.jscpd <<<"$out")" = not_run ]'
 
+# Change 076: .specclaw/gate-baseline.json. jscpd is the AC-12 fake (one 20-line pair, over
+# duplication_high); lizard prints the rows in $FUNCS. beta is over complexity_high (20).
+mkdir -p "$TMP/fakebl" "$TMP/q/.specclaw"
+for t in jq git mktemp python3; do ln -s "$(command -v "$t")" "$TMP/fakebl/$t"; done; ln -s "$BASH" "$TMP/fakebl/bash"
+cp "$FAKE/jscpd" "$TMP/fakebl/jscpd"
+printf '#!/usr/bin/env bash\necho NLOC,CCN,token,PARAM,length,location,file,function,long_name,start,end\ncat "$FUNCS"\n' > "$TMP/fakebl/lizard"
+chmod +x "$TMP/fakebl/lizard"
+cp -R "$TMP/p/src" "$TMP/p/.git" "$TMP/q/"
+export FUNCS="$TMP/funcs.csv"
+fn() { printf '%s,%s,90,1,%s,"%s@%s-%s@./src/a.ts","./src/a.ts","%s","%s( )",%s,%s\n' "$3" "$2" "$3" "$1" "$4" "$5" "$1" "$1" "$4" "$5"; }
+fn beta 30 40 5 44 > "$FUNCS"
+BL="$TMP/q/.specclaw/gate-baseline.json"
+qs() { (cd "$TMP/q" && PATH="$TMP/fakebl:/usr/bin:/bin" "$SCAN" . "$@" 2>"$TMP/qs.err"); }
+out="$(qs --gate)"; rc=$?
+check "076 AC-5 no baseline file: --gate exits 1 with today's keys" '[ "$rc" = 1 ] && [ "$(jq -c "keys" <<<"$out")" = "[\"duplicates\",\"functions\",\"gate\",\"thresholds\",\"tools\",\"totals\"]" ]'
+qs --write-baseline > /dev/null; rc=$?
+check "076 --write-baseline keys each violation on tool, rule, file and symbol, no line" '[ "$rc" = 0 ] && grep -qF "{\"tool\": \"quality-scan\", \"rule\": \"complexity\", \"file\": \"src/a.ts\", \"symbol\": \"beta\", \"count\": 1}" "$BL" && grep -qF "{\"tool\": \"quality-scan\", \"rule\": \"duplicate\", \"file\": \"src/a.ts\", \"symbol\": \"src/b.ts\", \"count\": 1}" "$BL" && ! grep -q "start" "$BL"'
+out="$(qs --gate)"; rc=$?
+check "076 AC-2 baselined violations pass and are listed as baselined" '[ "$rc" = 0 ] && [ "$(jq -c "[.gate, (.baseline.baselined | length), .baseline.new, .baseline.stale]" <<<"$out")" = "[\"pass\",2,[],[]]" ]'
+fn beta 30 40 50 89 > "$FUNCS"
+check "076 AC-2 a baselined function moved to other lines stays baselined" '[ "$(qs --gate | jq -r .gate)" = pass ]'
+{ fn beta 30 40 50 89; fn gamma 25 30 100 129; } > "$FUNCS"; out="$(qs --gate)"; rc=$?
+check "076 AC-1 a new violation fails beside baselined ones" '[ "$rc" = 1 ] && [ "$(jq -c "[.gate, [.baseline.new[] | [.rule, .symbol]]]" <<<"$out")" = "[\"fail\",[[\"complexity\",\"gamma\"]]]" ]'
+fn beta 30 130 50 179 > "$FUNCS"
+check "076 AC-1 a baselined function breaking a second rule is new" '[ "$(qs --gate | jq -c "[.gate, [.baseline.new[] | .rule]]")" = "[\"fail\",[\"function_length\"]]" ]'
+fn beta 3 40 5 44 > "$FUNCS"; out="$(qs --gate)"; rc=$?
+check "076 AC-3 an entry that no longer occurs is stale and does not fail" '[ "$rc" = 0 ] && [ "$(jq -c "[.gate, [.baseline.stale[] | [.rule, .symbol, .count]]]" <<<"$out")" = "[\"pass\",[[\"complexity\",\"beta\",1]]]" ]'
+printf '{"version": 1, "entries": []}\n' > "$BL"; fn beta 30 40 5 44 > "$FUNCS"
+check "076 an empty baseline gives today's verdict" '[ "$(qs --gate | jq -r .gate)" = fail ]'
+for bad in 'not json' '{"version": 2, "entries": []}' '{"version": 1, "entries": [{"tool": "quality-scan", "rule": "complexity"}]}' '{"version": 1, "entries": "all"}'; do
+  printf '%s\n' "$bad" > "$BL"; cp "$BL" "$TMP/bl.before"
+  out="$(qs --gate)"; rc=$?; qs --write-baseline > /dev/null; w=$?
+  check "076 AC-4 malformed baseline fails closed (exit 2, named), write refused: $bad" '[ "$rc" = 2 ] && [ "$(jq -r .gate <<<"$out")" = baseline_error ] && grep -q "gate-baseline.json" "$TMP/qs.err" && [ "$w" = 2 ] && cmp -s "$BL" "$TMP/bl.before"'
+done
+check "076 without --gate the baseline is not read" '[ "$(qs | jq -r .gate)" = off ]'
+rm "$BL"; out="$(cd "$TMP/q" && PATH="$TMP/bare" "$SCAN" . --write-baseline 2>/dev/null)"; rc=$?
+check "076 --write-baseline refuses when a tool did not run" '[ "$rc" = 2 ] && [ ! -e "$BL" ]'
+printf '{"version": 1, "entries": []}\n' > "$BL"; out="$(cd "$TMP/q" && PATH="$TMP/bare" "$SCAN" . --gate 2>/dev/null)"; rc=$?
+check "076 a tool that did not run stays exit 2 with a baseline" '[ "$rc" = 2 ] && [ "$(jq -r .gate <<<"$out")" = not_run ]'
+
 echo
 [ "$FAILS" -eq 0 ] && echo "All quality-scan tests passed." || echo "$FAILS failure(s)."
 exit $((FAILS > 0))
