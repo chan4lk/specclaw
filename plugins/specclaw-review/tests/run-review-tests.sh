@@ -438,14 +438,22 @@ for how in cherry-pick revert; do
   case $how in
     cherry-pick)  # main's code reaches the branch as a non-merge commit, then a merge of main
       git checkout -q main && echo 'x = 1' > c.py && git add c.py && git commit -qm "main: c.py" && git checkout -q feat
-      git cherry-pick -x main >/dev/null && git merge -q --no-edit main ;;
-    revert)  # code changed and changed back
-      echo '# later' >> b.py && git commit -qam "b.py" && git revert --no-edit HEAD >/dev/null ;;
+      git cherry-pick -x main >/dev/null && git merge -q --no-edit main; other=c.py ;;
+    revert)  # code the change had not touched at the pre-fix commit, changed and changed back
+      echo '# later' >> b.py && git commit -qam "b.py" && git revert --no-edit HEAD >/dev/null; other=b.py ;;
   esac
   mkdir -p tests && echo 'grep -q "a + 1" a.py' > tests/check_fix.sh && git add tests && git commit -qm "test only"
   out_json '[]'; "$SR" run --change "$CH" --since "$H1" >/dev/null; rc=$?
-  check "fix proof: a test-only round beside code that is not the change's own ($how) runs on the code before the change" '[ "$rc" = 0 ] && [ "$(proof 2 status)" = proven ] && [ "$(proof 2 against)" = "$(git merge-base main HEAD)" ]'
+  # The other file is in the round's own commits, so only the own-files rule keeps it from counting as a code fix.
+  check "fix proof: a test-only round beside code that is not the change's own ($how) runs on the code before the change" 'git log --no-merges --first-parent --name-only --format= "$H1..HEAD" | grep -qx "$other" && [ "$rc" = 0 ] && [ "$(proof 2 status)" = proven ] && [ "$(proof 2 against)" = "$(git merge-base main HEAD)" ]'
 done
+# A fix that puts a file the change wrote back to the base branch's content drops it from the net diff, but
+# the change had touched it at the pre-fix commit, so the fix changed code and runs on the pre-fix commit.
+fpround "$TMP/fpr" "sh {files}"
+git show main:a.py > a.py && mkdir -p tests && echo 'grep -qx "    return a" a.py' > tests/check_fix.sh
+git add -A && git commit -qm "fix back to main"
+out_json '[]'; "$SR" run --change "$CH" --since "$H1" >/dev/null; rc=$?
+check "fix proof: a fix that restores a file to the base branch's content runs on the pre-fix commit" '[ -z "$(git diff main HEAD -- a.py)" ] && [ "$rc" = 0 ] && [ "$(proof 2 status)" = proven ] && [ "$(proof 2 against)" = "$H1" ]'
 # Fail closed: no merge-base means the change's own tests are unknown, so nothing runs and nothing is proven.
 for how in missing unrelated; do
   fpround "$TMP/fpmb-$how" "sh {files}"

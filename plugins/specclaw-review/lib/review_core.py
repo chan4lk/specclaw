@@ -784,13 +784,16 @@ def fix_proof(cfg, base):
     def is_test(f):
         return f.strip() and not is_skip(cfg, f) and any(glob_match(f, p) for p in pats)
     # base..HEAD also holds whatever a merge of the base branch brought in; only this change's own files count,
-    # both for the tests and for whether the fix changed code.
+    # both for the tests and for whether the fix changed code. A file the change had touched at `base` stays
+    # its own after a fix puts it back to the base branch's content.
     try:
         mb = git(cfg.root, "merge-base", base_ref(cfg), "HEAD").strip()
         own = set(git(cfg.root, "diff", "--name-only", "--no-renames", f"{mb}..HEAD").splitlines())
     except ReviewError as e:
         return no(f"the merge-base with the base branch cannot be computed, so this change's own tests are unknown: {e}")
     try:
+        mb_base = git(cfg.root, "merge-base", base_ref(cfg), base).strip()
+        own |= set(git(cfg.root, "diff", "--name-only", "--no-renames", f"{mb_base}..{base}").splitlines())
         changed = git(cfg.root, "diff", "--name-only", "--no-renames", "--diff-filter=AM", f"{base}..HEAD").splitlines()
         code_fix = any(f in own and not is_skip(cfg, f) and not is_test(f) for f in changed_files(cfg, base))
     except ReviewError as e:

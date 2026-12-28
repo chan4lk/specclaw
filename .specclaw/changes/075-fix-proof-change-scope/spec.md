@@ -42,6 +42,9 @@ against the change's 27). The proof timed out at 900 s every round and the carri
 ## Edge Cases
 
 - A file both main and the change touched stays in the list: it is in the change's own diff.
+- A fix that puts a file the change wrote back to the base branch's content drops it from the net diff;
+  a file in `git diff --name-only $(git merge-base <base_ref> base)..base` (the change's diff at the
+  pre-fix commit) still counts as the change's own, so that fix is a code fix run on `base`.
 - A stale local `origin/<branch>` gives an older merge-base and a wider list (out of scope).
 
 ## Approach
