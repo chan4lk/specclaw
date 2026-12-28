@@ -1,11 +1,12 @@
 {
   "change": "075-fix-proof-change-scope",
-  "phase": "tasks",
+  "phase": "build",
   "branch": "",
   "size": "bounded",
   "phases": {
     "proposal": {"status":"approved","at":"2026-12-28T03:14:07Z"},
     "spec": {"status":"done","at":"2026-12-28T03:30:39Z"},
-    "tasks": {"status":"done","at":"2026-12-28T03:36:00Z"}
+    "tasks": {"status":"done","at":"2026-12-28T03:36:00Z"},
+    "build": {"status":"done","at":"2026-12-28T05:27:56Z"}
   }
 }
