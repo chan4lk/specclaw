@@ -461,15 +461,16 @@ for how in checkout revert deleted earlier; do
       echo 'x = 1' > new.py && git add new.py && git commit -qm "add new.py"
       out_json "$MAJOR"; "$SR" run --change "$CH" >/dev/null; H1="$(git rev-parse HEAD)"; r=3
       git rm -q new.py; gone=new.py; t='[ ! -e new.py ]' ;;
-    earlier)  # touched before round 1 and by round 2's proven fix, then restored by round 3's fix
-      mkdir -p tests && echo 'grep -q "a + 2" a.py' > tests/check_fix.sh && fix
+    earlier)  # b.py: untouched before round 1, first touched by round 2's proven fix, restored by round 3's fix
+      H0="$H1"; printf 'from a import helper_fn\nhelper_fn(2)\n' > b.py
+      mkdir -p tests && echo 'grep -qx "helper_fn(2)" b.py' > tests/check_fix.sh && git add -A && git commit -qm "fix b.py"
       out_json '[{"severity":"major","rule":"B6","file":"b.py","line":2,"message":"unchecked call","scenario":"s","in_delta":true}]'
       "$SR" run --change "$CH" --since "$H1" >/dev/null; H1="$(git rev-parse HEAD)"; r=3
-      git checkout main -- a.py; t='grep -qx "    return a" a.py' ;;
+      git checkout main -- b.py; gone=b.py; t='grep -qx "helper_fn(1)" b.py' ;;
   esac
   mkdir -p tests && echo "$t" > tests/check_fix.sh && git add -A && git commit -qm "fix ($how)"
   out_json '[]'; "$SR" run --change "$CH" --since "$H1" >/dev/null; rc=$?
-  check "fix proof: a fix that takes a change's file out of the net diff ($how) runs on the pre-fix commit" '[ -z "$(git diff main HEAD -- "$gone")" ] && { [ "$how" != earlier ] || [ "$(proof 2 status)" = proven ]; } && [ "$rc" = 0 ] && [ "$(proof $r status)" = proven ] && [ "$(proof $r against)" = "$H1" ]'
+  check "fix proof: a fix that takes a change's file out of the net diff ($how) runs on the pre-fix commit" '[ -z "$(git diff main HEAD -- "$gone")" ] && { [ "$how" != earlier ] || { [ "$(proof 2 status)" = proven ] && [ -z "$(git diff main "$H0" -- b.py)" ]; }; } && [ "$rc" = 0 ] && [ "$(proof $r status)" = proven ] && [ "$(proof $r against)" = "$H1" ]'
 done
 # Fail closed: no merge-base means the change's own tests are unknown, so nothing runs and nothing is proven.
 for how in missing unrelated; do
