@@ -1,0 +1,46 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 0,
+  "minor": 1
+ },
+ "escalated": [],
+ "files": [
+  "plugins/specclaw/skills/verify/SKILL.md",
+  "plugins/specclaw/tests/run-preset-check-tests.sh"
+ ],
+ "final": false,
+ "findings": [
+  {
+   "calibrated": "records/docs/generated",
+   "class": "other",
+   "file": "plugins/specclaw/skills/verify/SKILL.md",
+   "fp": "094ecd8c7d16",
+   "in_delta": true,
+   "line": 11,
+   "message": "This diff changes a shipped skill under plugins/specclaw (the verify SKILL.md wording) but touches no plugin.json or .claude-plugin/marketplace.json version. If the branch has not already bumped the shared version, every plugins/*/.claude-plugin/plugin.json, every plugins/*/.codex-plugin/plugin.json and every marketplace.json plugins[] entry must be bumped to the same new version. Earlier commits on feat/gate-baseline are outside this diff, so confirm there that a bump exists.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "R1",
+   "scenario": "Merging this change with no version bump anywhere on the branch -> plugin consumers see the same version number with different verify skill text, so they never receive the FR-8 wording.",
+   "severity": "minor",
+   "unclassified": false
+  }
+ ],
+ "head": "b080d19a220c63754165e01878820a7a1250062e",
+ "impact": [],
+ "model": "sonnet",
+ "passes": [
+  "review"
+ ],
+ "prompt_chars": 14875,
+ "round": 5,
+ "since": "72c2f2f",
+ "status": "clean",
+ "system_chars": 11902,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798471474,
+ "ts_start": 1798471459
+}
