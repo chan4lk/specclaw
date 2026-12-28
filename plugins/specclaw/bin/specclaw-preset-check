@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # specclaw-preset-check — the mechanical rules of presets/*.md, as one gate.
 #
-# Usage: specclaw-preset-check [<root>] [--max-lines N]
+# Usage: specclaw-preset-check [<root>] [--max-lines N] [--write-baseline]
 #   Checks git-tracked and untracked-but-not-ignored code files under <root>:
 #     max_lines  a file longer than max_lines (preset_overrides.max_lines, default 80)
 #     comment    a whole-line comment that is not a tool pragma; preset_overrides.comments: allow
@@ -10,8 +10,14 @@
 #                to an outer one: Domain < Application < Infrastructure < Api
 #   Exclusions: lib/quality-exclusions.yaml plus the project's quality.exclusions,
 #   except the `tests` category — the preset rules bind test code too.
-# Output: JSON on stdout. Exit: 0 clean, 1 violations, 2 usage error.
+#   Baseline: with .specclaw/gate-baseline.json, violations[] holds only those not in it;
+#   baseline.baselined and baseline.stale list the rest. --write-baseline records the current ones.
+# Output: JSON on stdout. Exit: 0 clean, 1 violations, 2 usage error or an untrusted baseline.
 import json, os, re, subprocess, sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
+import gate_baseline  # noqa: E402
 
 CODE = {".py": "py", ".ts": "c", ".tsx": "c", ".js": "c", ".jsx": "c", ".mjs": "c", ".cjs": "c", ".cs": "c"}
 PRAGMA = re.compile(r"(eslint-(disable|enable)|@ts-|prettier-ignore|type:\s*ignore|noqa|pyright:|mypy:|istanbul ignore|c8 ignore|<reference |ReSharper )")
@@ -125,13 +131,20 @@ def check_layers(root, rel, out):
                         "detail": f"{LAYERS[src]} must not reference {LAYERS[dst]}"})
 
 
+def symbol(v):
+    """A violation's baseline symbol: the comment text or the referenced project; max_lines has none."""
+    return v.get("text", v.get("references", ""))
+
+
 def main(argv):
-    root, max_lines = ".", None
+    root, max_lines, write_baseline = ".", None, False
     args = list(argv)
     while args:
         a = args.pop(0)
         if a == "--max-lines" and args:
             max_lines = int(args.pop(0))
+        elif a == "--write-baseline":
+            write_baseline = True
         elif a.startswith("-"):
             print(f"unknown option: {a}", file=sys.stderr)
             return 2
@@ -172,9 +185,19 @@ def main(argv):
             s = line.strip()
             if comment(kind, s, state) and not PRAGMA.search(s):
                 violations.append({"rule": "comment", "file": rel, "line": n, "text": s[:80]})
-    print(json.dumps({"root": root, "max_lines": max_lines, "comments": comments, "files_checked": checked,
-                      "violations": violations}, indent=2))
-    return 1 if violations else 0
+    report = {"root": root, "max_lines": max_lines, "comments": comments, "files_checked": checked}
+    try:
+        if write_baseline:
+            gate_baseline.write(root, "preset-check", violations, symbol)
+        base = None if write_baseline else gate_baseline.load(root)
+    except gate_baseline.BaselineError as e:
+        print(f"gate baseline: {e}", file=sys.stderr)
+        return 2
+    if base is not None:
+        report["baseline"] = gate_baseline.split("preset-check", violations, base, symbol)
+        violations = report["baseline"].pop("new")
+    print(json.dumps({**report, "violations": violations}, indent=2))
+    return 1 if violations and not write_baseline else 0
 
 
 if __name__ == "__main__":
