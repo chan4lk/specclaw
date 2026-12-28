@@ -447,6 +447,14 @@ for how in cherry-pick revert; do
   # The other file is in the round's own commits, so only the own-files rule keeps it from counting as a code fix.
   check "fix proof: a test-only round beside code that is not the change's own ($how) runs on the code before the change" 'git log --no-merges --first-parent --name-only --format= "$H1..HEAD" | grep -qx "$other" && [ "$rc" = 0 ] && [ "$(proof 2 status)" = proven ] && [ "$(proof 2 against)" = "$(git merge-base main HEAD)" ]'
 done
+# The own-files rule for the tests: a base-branch test that reaches the branch as a non-merge commit (a
+# cherry-pick) is in the round's own commits but is not the change's own, so it never runs.
+fpround "$TMP/fpct" "sh $TMP/each.sh {files}"
+git checkout -q main && mkdir -p tests && printf 'touch "%s"\nexit 1\n' "$TMP/fpct.main-test-ran" > tests/main_only.sh
+git add tests && git commit -qm "main: its own test" && git checkout -q feat && git cherry-pick -x main >/dev/null && git merge -q --no-edit main
+mkdir -p tests && echo 'grep -q "a + 1" a.py' > tests/check_fix.sh && git add tests && git commit -qm "test only"
+out_json '[]'; "$SR" run --change "$CH" --since "$H1" >/dev/null; rc=$?
+check "fix proof: a base-branch test cherry-picked onto the branch is not the change's own and never runs" 'git log --no-merges --first-parent --name-only --format= "$H1..HEAD" | grep -qx tests/main_only.sh && [ "$rc" = 0 ] && [ "$(proof 2 status)" = proven ] && [ "$(field "$RD/round-2.json" "\",\".join(d[\"fix_proof\"][\"tests\"])")" = tests/check_fix.sh ] && [ ! -e "$TMP/fpct.main-test-ran" ]'
 # A fix that takes a file the change had touched out of the net diff (back to the base branch's content, or
 # gone) still changed code: the change had touched it at the pre-fix commit, so the proof runs on that commit.
 # Each row ends with $H1 as the pre-fix commit of the round under test ($r) and a test that passes only on HEAD.
