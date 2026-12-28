@@ -13,7 +13,8 @@
 #        after a recorded build failure
 #   AC6  specclaw-pr / specclaw-azdo-pr refuse when locked, and release via
 #        their EXIT trap on a `die` path
-#   078  racing acquirers: exactly one holder per round
+#   078  racing acquirers: exactly one holder per round, from no lock, a
+#        degenerate lock and a stale lock (--force)
 #
 # Plain bash + coreutils, plus perl for the race start gate. Run from anywhere:
 #   bash plugins/specclaw/tests/run-change-lock-tests.sh
@@ -256,43 +257,68 @@ done
 echo
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Case 7 (078) — racing acquirers: exactly one holder. 8 acquirers per round
-# start together from a flock(2) gate, 30 rounds. Needs no mkdir shim: an atomic
-# mkdir does not save the unguarded lock, because `meta.json` is written after
-# `mkdir .lock` and a racer that sees `.lock` without it clears it as degenerate
-# and claims it too. Without the claim guard this case failed on Ubuntu 26.04
-# with GNU mkdir 9.7 (3 of 3 runs, 26-29 of 30 rounds with 2+ holders) as well
-# as with uutils mkdir 0.10.0 (27 of 30 rounds).
+# Case 7 (078) — racing acquirers: exactly one holder, from each starting state
+# of the lock: none, degenerate (`.lock` without `meta.json`), and stale (an
+# expired `meta.json`, raced with --force). 8 acquirers per round, 10 rounds per
+# state. Each starting state reaches a different clear-then-claim path.
+# The racers run with a `mkdir` shim that behaves as uutils coreutils 0.10.0
+# does (exists check, then mkdir(2), EEXIST on a directory counts as success),
+# with the flock(2) start gate between the check and mkdir(2). Every racer that
+# reaches the claim before the gate opens is then inside that window together,
+# so a claim without the guard grants the lock to several of them. An atomic
+# mkdir does not save it either: `meta.json` is written after `mkdir .lock`, and
+# a racer that sees `.lock` without it clears it as degenerate and claims it.
 # ─────────────────────────────────────────────────────────────────────────────
 echo "--- Case 7: racing acquirers, exactly one holder ---"
 S7="$WORK/c7/.specclaw"
-mkdir -p "$S7/changes/c7"
+mkdir -p "$S7/changes/c7" "$WORK/c7/shim"
 GATE7="$WORK/c7/gate"
 : > "$GATE7"
-bad7=""
-for (( r = 1; r <= 30; r++ )); do
-  exec 7<"$GATE7"
-  perl -MFcntl=:flock -e 'open(my $f, "<&=", 7) or exit 1; flock($f, LOCK_EX) or exit 1'
-  pids7=()
-  for (( i = 1; i <= 8; i++ )); do
-    ( exec 7<&-
-      perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; flock($f, LOCK_SH)' "$GATE7"
-      "$LOCK" "$S7" acquire c7 --phase build >/dev/null 2>&1
-      echo "$?" > "$WORK/c7/r$r.$i" ) &
-    pids7+=("$!")
+cat > "$WORK/c7/shim/mkdir" <<'EOF'
+#!/usr/bin/env bash
+[[ "$1" == -p ]] && exec "$REAL_MKDIR" "$@"
+[[ -e "$1" ]] && { echo "mkdir: cannot create directory '$1': File exists" >&2; exit 1; }
+perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; flock($f, LOCK_SH)' "$GATE7"
+"$REAL_MKDIR" "$1" 2>/dev/null || [[ -d "$1" ]]
+EOF
+chmod +x "$WORK/c7/shim/mkdir"
+REAL_MKDIR="$(command -v mkdir)"
+L7="$S7/changes/c7/.lock"
+# row: <name>|<acquire flags>
+for row in "none|" "degenerate|" "stale|--force"; do
+  name="${row%%|*}"; flags="${row#*|}"
+  bad7=""
+  for (( r = 1; r <= 10; r++ )); do
+    rm -rf "$L7"
+    case "$name" in
+      degenerate) mkdir "$L7" ;;
+      stale) mkdir "$L7"
+             echo '{"pid":1,"phase":"build","started_at":"2020-01-01T00:00:00Z","host":"old"}' > "$L7/meta.json" ;;
+    esac
+    exec 7<"$GATE7"
+    perl -MFcntl=:flock -e 'open(my $f, "<&=", 7) or exit 1; flock($f, LOCK_EX) or exit 1'
+    pids7=()
+    for (( i = 1; i <= 8; i++ )); do
+      ( exec 7<&-
+        # shellcheck disable=SC2086  # $flags is empty or one flag
+        GATE7="$GATE7" REAL_MKDIR="$REAL_MKDIR" PATH="$WORK/c7/shim:$PATH" \
+          "$LOCK" "$S7" acquire c7 --phase build $flags >/dev/null 2>&1
+        echo "$?" > "$WORK/c7/r$r.$i" ) &
+      pids7+=("$!")
+    done
+    sleep 0.3  # start gate: lets the racers reach it; a late racer only races less
+    exec 7<&-
+    wait "${pids7[@]}"
+    won=$(grep -lx 0 "$WORK"/c7/r"$r".* | wc -l)
+    [[ $((won)) -eq 1 ]] || bad7="$bad7 r$r:$((won))"
   done
-  sleep 0.3  # start gate: lets the racers queue on it; a late racer only races less
-  exec 7<&-
-  wait "${pids7[@]}"
-  won=$(grep -lx 0 "$WORK"/c7/r"$r".* | wc -l)
-  [[ $((won)) -eq 1 ]] || bad7="$bad7 r$r:$((won))"
-  "$LOCK" "$S7" release c7 >/dev/null 2>&1
+  if [[ -z "$bad7" ]]; then
+    pass "7 [$name] every round had exactly one holder (10 rounds x 8 racers)"
+  else
+    fail "7 [$name] rounds with other than one holder (round:holders):$bad7"
+  fi
 done
-if [[ -z "$bad7" ]]; then
-  pass "7a every round had exactly one holder (30 rounds x 8 racers)"
-else
-  fail "7a rounds with other than one holder (round:holders):$bad7"
-fi
+"$LOCK" "$S7" release c7 >/dev/null 2>&1
 echo
 
 # ─────────────────────────────────────────────────────────────────────────────

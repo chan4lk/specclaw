@@ -32,12 +32,13 @@ grant the same lock to two acquirers. This change makes each acquire one atomic 
   Neither lock falls back to a plain `mkdir`.
 - **FR-6** Each lock's suite has a stress case with 8 acquirers per round, and every round must
   end with exactly one holder: one change-lock `acquire` exiting 0, or one `slot-1` from a
-  single-slot browser pool. The change-lock racers start together from a `flock(2)` gate. The
-  browser racers run with a `mkdir` shim that behaves as uutils 0.10.0 does (exists check, then
-  mkdir(2), EEXIST on a directory counts as success) and waits on the `flock(2)` gate between the
-  check and mkdir(2), so the racers that reach the claim are inside that window together. A plain
-  race hits the window in a few rounds per hundred, because racer start jitter is milliseconds and
-  the window is microseconds.
+  single-slot browser pool. The change-lock case runs from three starting states: no lock, a
+  degenerate lock (`.lock` without `meta.json`) and a stale lock (raced with `--force`). Both cases
+  run their racers with a `mkdir` shim that behaves as uutils 0.10.0 does (exists check, then
+  mkdir(2), EEXIST on a directory counts as success) and waits on a `flock(2)` start gate between
+  the check and mkdir(2), so the racers that reach the claim are inside that window together. A
+  plain race hits the window in a few rounds per hundred, because racer start jitter is
+  milliseconds and the window is microseconds.
 
 ### Non-Functional Requirements
 
