@@ -257,8 +257,12 @@ echo
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Case 7 (078) — racing acquirers: exactly one holder. 8 acquirers per round
-# start together from a flock(2) gate, 30 rounds. A plain `mkdir` claim let
-# several win on uutils coreutils (Ubuntu 26.04); the claim guard must not.
+# start together from a flock(2) gate, 30 rounds. Needs no mkdir shim: an atomic
+# mkdir does not save the unguarded lock, because `meta.json` is written after
+# `mkdir .lock` and a racer that sees `.lock` without it clears it as degenerate
+# and claims it too. Without the claim guard this case failed on Ubuntu 26.04
+# with GNU mkdir 9.7 (3 of 3 runs, 26-29 of 30 rounds with 2+ holders) as well
+# as with uutils mkdir 0.10.0 (27 of 30 rounds).
 # ─────────────────────────────────────────────────────────────────────────────
 echo "--- Case 7: racing acquirers, exactly one holder ---"
 S7="$WORK/c7/.specclaw"

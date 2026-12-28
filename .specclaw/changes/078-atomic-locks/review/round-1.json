@@ -1,0 +1,92 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 1,
+  "minor": 2
+ },
+ "escalated": [],
+ "files": [
+  ".claude-plugin/marketplace.json",
+  "plugins/specclaw-bf/.claude-plugin/plugin.json",
+  "plugins/specclaw-bf/.codex-plugin/plugin.json",
+  "plugins/specclaw-dash/.claude-plugin/plugin.json",
+  "plugins/specclaw-dash/.codex-plugin/plugin.json",
+  "plugins/specclaw-extras/.claude-plugin/plugin.json",
+  "plugins/specclaw-extras/.codex-plugin/plugin.json",
+  "plugins/specclaw-fleet/.claude-plugin/plugin.json",
+  "plugins/specclaw-fleet/.codex-plugin/plugin.json",
+  "plugins/specclaw-review/.claude-plugin/plugin.json",
+  "plugins/specclaw-review/.codex-plugin/plugin.json",
+  "plugins/specclaw-sync/.claude-plugin/plugin.json",
+  "plugins/specclaw-sync/.codex-plugin/plugin.json",
+  "plugins/specclaw/.claude-plugin/plugin.json",
+  "plugins/specclaw/.codex-plugin/plugin.json",
+  "plugins/specclaw/bin/specclaw-browser-lock",
+  "plugins/specclaw/bin/specclaw-change-lock",
+  "plugins/specclaw/tests/run-change-lock-tests.sh",
+  "plugins/specclaw/tests/run-memory-parallelism-tests.sh"
+ ],
+ "final": false,
+ "findings": [
+  {
+   "class": "other",
+   "file": "plugins/specclaw/tests/run-change-lock-tests.sh",
+   "fp": "1ea9b60d66c5",
+   "in_delta": true,
+   "line": 258,
+   "message": "Case 7 does not prove the claim guard. It races 8 acquirers on a fresh lock dir with the host's real `mkdir`, with no shim holding the check-then-mkdir(2) window open. On any host with GNU or BSD mkdir the claim is already atomic, so the case passes with `claim_guard` deleted. Only uutils hosts could fail it, and then only rarely. The browser-lock suite already does this properly with a mkdir shim. Give this case the same shim, and also exercise the stale-lock clear then re-claim path, which is racy even with an atomic mkdir.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B7",
+   "scenario": "On Ubuntu 24.04 with GNU mkdir, delete the `claim_guard` call from `cmd_acquire`. Run 8 racers x 30 rounds. mkdir(2) is atomic, so exactly one racer wins every round and the test prints '7a every round had exactly one holder'. The test stays green without the fix.",
+   "severity": "major",
+   "unclassified": false
+  },
+  {
+   "class": "other",
+   "file": "plugins/specclaw/bin/specclaw-browser-lock",
+   "fp": "e05468b5de67",
+   "in_delta": true,
+   "line": 253,
+   "message": "`claim_guard` blocks in flock(2) with no timeout, in `cmd_acquire` and in `cmd_release` (in change-lock too). The header promises that a wedged pool can never hang the build (NFR3), but a stalled guard holder now hangs every acquire and release, and the acquire timeout cannot fire. Use a non-blocking flock (LOCK_EX|LOCK_NB) in a short retry loop bounded by the deadline, or wrap the perl call in a timeout.",
+   "original_severity": "minor",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B12",
+   "scenario": "One acquirer is SIGSTOPped, or a child inherits fd 9, while holding the guard. Every later `specclaw-browser-lock acquire` blocks forever in perl flock, despite SPECCLAW_BROWSER_LOCK_TIMEOUT.",
+   "severity": "minor",
+   "unclassified": false
+  },
+  {
+   "class": "other",
+   "file": "plugins/specclaw/bin/specclaw-change-lock",
+   "fp": "0f731b5ad86b",
+   "in_delta": true,
+   "line": 138,
+   "message": "`claim_guard` is copied verbatim into specclaw-change-lock and specclaw-browser-lock, and the perl start-gate one-liner is copied into both test suites. A fix to one copy (a timeout, or Windows handling) can miss the other. Share one helper that both scripts source, or add a test that fails if the copies differ.",
+   "original_severity": "minor",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B4",
+   "scenario": "A later fix adds a timeout or fallback to browser-lock's `claim_guard` only. Change-lock keeps the old blocking behaviour.",
+   "severity": "minor",
+   "unclassified": false
+  }
+ ],
+ "head": "f048ae0b6cd915a873c863efe7f61ed4f9517019",
+ "impact": [],
+ "model": "sonnet",
+ "passes": [
+  "review"
+ ],
+ "prompt_chars": 35122,
+ "round": 1,
+ "since": null,
+ "status": "open",
+ "system_chars": 11890,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798498591,
+ "ts_start": 1798498520
+}
