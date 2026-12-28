@@ -764,8 +764,8 @@ def _run_tests(cfg, sha, tests, cmd):
 def fix_proof(cfg, base):
     """Do the tests added or changed since `base` fail on the pre-fix code and pass on HEAD? Never a silent pass.
 
-    Only tests in this change's own diff against the merge-base with the base branch count; with no
-    merge-base the proof is not proven.
+    Only tests in this change's own diff against the merge-base with the base branch count, plus files the
+    change had touched at the pre-fix commit; with no merge-base the proof is not proven.
 
     The pre-fix code is `base`'s when the fix changed code. A test-only fix (a test gap the reviewer found)
     guards code the change wrote before `base`, so its tests run on the code before the change: the
