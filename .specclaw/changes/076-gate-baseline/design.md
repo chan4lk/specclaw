@@ -26,7 +26,8 @@ when today's gate fails, and runs the CLI only under `--gate` with a baseline fi
 
 | File | Change |
 |---|---|
-| `plugins/specclaw/lib/gate_baseline.py` | new: reader, splitter, writer, CLI |
+| `plugins/specclaw/lib/gate_baseline.py` | new: reader, splitter, writer |
+| `plugins/specclaw/lib/gate_baseline_cli.py` | new: the apply/write CLI quality-scan runs (split out to keep the module within `max_lines`) |
 | `plugins/specclaw/bin/specclaw-preset-check` | `--write-baseline`; apply the baseline |
 | `plugins/specclaw/bin/specclaw-quality-scan` | `--write-baseline`; apply the baseline under `--gate` |
 | `plugins/specclaw/tests/run-preset-check-tests.sh` | AC-1 to AC-5 rows |

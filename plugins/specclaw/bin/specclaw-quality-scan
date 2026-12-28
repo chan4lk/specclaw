@@ -130,9 +130,9 @@ baseline="$root/.specclaw/gate-baseline.json"
 if $write_baseline || { $gate && [ "$(jq -r .gate "$W/out.json")" != not_run ] && { [ -e "$baseline" ] || [ -L "$baseline" ]; }; }; then
   if $write_baseline; then
     if [ "$lz" != ran ] || [ "$jd" != ran ]; then die "cannot write the baseline: lizard $lz, jscpd $jd"; fi
-    python3 "$CORE_LIB/gate_baseline.py" write quality-scan "$root" < "$W/violations.json" || exit 2
+    python3 "$CORE_LIB/gate_baseline_cli.py" write quality-scan "$root" < "$W/violations.json" || exit 2
     cat "$W/out.json"; exit 0
-  elif python3 "$CORE_LIB/gate_baseline.py" apply quality-scan "$root" < "$W/violations.json" > "$W/baseline.json"; then
+  elif python3 "$CORE_LIB/gate_baseline_cli.py" apply quality-scan "$root" < "$W/violations.json" > "$W/baseline.json"; then
     jq --slurpfile b "$W/baseline.json" '.baseline = $b[0] | .gate = (if ($b[0].new | length) > 0 then "fail" else "pass" end)' \
       "$W/out.json" > "$W/gated.json"
     mv "$W/gated.json" "$W/out.json"

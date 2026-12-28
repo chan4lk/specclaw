@@ -1,10 +1,7 @@
-#!/usr/bin/env python3
 """gate_baseline — the one reader and writer of .specclaw/gate-baseline.json (change 076).
 
-specclaw-preset-check imports it; specclaw-quality-scan runs it:
-    gate_baseline.py apply|write <tool> <root>   (violations as a JSON array on stdin)
-apply prints {file, new, baselined, stale}; write replaces <tool>'s entries. Exit 2 on a baseline
-that cannot be trusted, which is never read as "everything allowed".
+specclaw-preset-check imports it; specclaw-quality-scan reaches it through gate_baseline_cli.py.
+load() raises BaselineError on a baseline that cannot be trusted, never read as "everything allowed".
 
 An entry is {tool, rule, file, symbol, count}: tool + rule + file + symbol is the key, so a
 violation that moves to other lines keeps its key; count is how many violations share it.
@@ -77,23 +74,3 @@ def write(root, tool, violations, symbol=default_symbol):
     os.replace(p + ".tmp", p)
     print(f"gate baseline: {sum(current.values())} {tool} violation(s) recorded in {PATH}", file=sys.stderr)
 
-
-def main(argv):
-    if len(argv) != 3 or argv[0] not in ("apply", "write") or argv[1] not in TOOLS:
-        print(f"usage: gate_baseline.py apply|write <{'|'.join(TOOLS)}> <root> < violations.json", file=sys.stderr)
-        return 2
-    verb, tool, root = argv
-    violations = json.load(sys.stdin)
-    try:
-        if verb == "write":
-            write(root, tool, violations)
-            return 0
-        print(json.dumps(split(tool, violations, load(root) or Counter())))
-        return 0
-    except BaselineError as e:
-        print(f"gate baseline: {e}", file=sys.stderr)
-        return 2
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
