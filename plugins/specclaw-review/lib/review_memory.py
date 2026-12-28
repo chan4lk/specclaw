@@ -1,8 +1,8 @@
 """Review memory: a repo-committed, bounded lesson store, one file per change (<change>.jsonl).
 
 One JSON object per line. Every write names a change and touches only its file, so parallel branches never
-edit the same file; `load` combines a fingerprint's records and skips any fp with a tombstone (a count-0 record
-with `dropped`) in any file. `compact` prunes the whole store by writing tombstones into its change's file only.
+edit the same file; `load` combines a fingerprint's records. `compact` prunes the whole store by writing tombstones
+(a `dropped` stamp) into its change's file only; `load` skips the records older than a fp's newest tombstone.
 findings.jsonl and _repo.jsonl are legacy: read, never written.
 Reached only through this module (CLI and MCP server); the PreToolUse hook denies direct reads.
 """
@@ -87,7 +87,14 @@ def load(mem_dir):
     for name in _names(mem_dir):
         for fp, e in _read(os.path.join(mem_dir, name)).items():
             groups.setdefault(fp, []).append(e)
-    return [e for e in (_combine(rs) for rs in groups.values() if not any(r.get("dropped") for r in rs)) if e]
+    out = []
+    for rs in groups.values():
+        # a tombstone hides the records written before it, in every file; a later put is seen again
+        cut = max((r["dropped"] for r in rs if r.get("dropped")), default="")
+        e = _combine([r for r in rs if r.get("seen", "") > cut]) if cut else _combine(rs)
+        if e:
+            out.append({k: v for k, v in e.items() if k not in ("seen", "dropped")})
+    return out
 
 
 def _write(path, entries):
@@ -114,6 +121,7 @@ def put(mem_dir, items, change=""):
     own = _read(_file(mem_dir, change))
     known = {e["fp"] for e in load(mem_dir)}
     today = time.strftime("%Y-%m-%d")
+    stamp = f"{time.time():.6f}"
     added = bumped = 0
     for it in items:
         fp = it.get("fp") or fingerprint(it.get("rule"), it.get("file"), it.get("message") or it.get("lesson"))
@@ -125,6 +133,7 @@ def put(mem_dir, items, change=""):
             e = own[fp]
             e["count"] = int(e.get("count", 1)) + 1
             e["last"] = today
+            e["seen"] = stamp
             e["files"] = sorted(set(e.get("files", [])) | set(files))
             if SEV_WEIGHT.get(it.get("severity"), 0) > SEV_WEIGHT.get(e.get("severity"), 0):
                 e["severity"] = it["severity"]
@@ -132,7 +141,7 @@ def put(mem_dir, items, change=""):
             e = {"fp": fp, "rule": it.get("rule", ""), "severity": it.get("severity", "minor"),
                  "lesson": (it.get("lesson") or it.get("message") or "").strip(), "files": sorted(set(files)),
                  "count": 1, "first": today, "last": today, "status": "active", "change": change}
-            own[fp] = {**e, **own.get(fp, {}), "count": 1}   # keeps a mark stub's marks
+            own[fp] = {**e, **own.get(fp, {}), "count": 1, "seen": stamp}   # keeps a stub's marks and tombstone
     save(mem_dir, list(own.values()), change)
     return {"added": added, "bumped": bumped, "total": len(known)}
 
@@ -189,7 +198,7 @@ def closest(mem_dir, files, k):
 def compact(mem_dir, root, decay_days=180, max_entries=2000, change=""):
     """Prune the whole store, writing only this change's file. The retired/stale drop and the max_entries cap
     apply to the combined entries of every file (legacy included); each dropped fp becomes a count-0 tombstone
-    in this change's file, which `load` honours everywhere. A change is required, and its file must exist."""
+    in this change's file, which hides every file's older records of that fp from `load`. A change is required, and its file must exist."""
     path = _file(mem_dir, change)
     if not os.path.lexists(path):
         raise ValueError(f"no memory file for change {change!r}: {os.path.basename(path)}")
@@ -207,7 +216,8 @@ def compact(mem_dir, root, decay_days=180, max_entries=2000, change=""):
     keep = sorted(keep, key=lambda e: (-_score(e, []), e["fp"]))[:max_entries]
     drop = {e["fp"] for e in entries} - {e["fp"] for e in keep}
     if drop:
-        own.update({fp: {"fp": fp, "count": 0, "dropped": True} for fp in drop})
+        stamp = f"{time.time():.6f}"
+        own.update({fp: {"fp": fp, "count": 0, "dropped": stamp} for fp in drop})
         _write(path, list(own.values()))
     return {"file": os.path.basename(path), "before": len(entries), "after": len(keep)}
 

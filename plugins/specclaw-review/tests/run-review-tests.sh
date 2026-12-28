@@ -798,9 +798,30 @@ m.compact(d, d, change="001-a")
 assert others() == before, "compact wrote a file other than its change's"
 assert sorted(e["fp"] for e in m.load(d)) == ["a", "b", "c", "k"], m.load(d)
 PY
+# A tombstone hides only records older than itself: a lesson recorded again after a drop is back, and only the
+# records written after the newest drop count (round 13 B1).
+cat > "$TMP/again.py" <<"PY"
+import json, os, sys; sys.path.insert(0, sys.argv[1]); import review_memory as m
+d = sys.argv[2]; os.makedirs(d)
+w = lambda n, *rs: open(os.path.join(d, n), "w").write("".join(json.dumps(r) + "\n" for r in rs))
+rec = lambda fp, sev: {"fp": fp, "rule": "B1", "severity": sev, "lesson": fp, "files": [], "count": 1,
+                       "first": "2026-01-01", "last": "2026-01-01", "status": "active"}
+w("001-a.jsonl", rec("a1", "blocker"))
+w("002-b.jsonl", rec("x", "minor"))
+x = lambda: [e for e in m.load(d) if e["fp"] == "x"]
+m.compact(d, d, max_entries=1, change="001-a")
+assert x() == [], "the cap did not drop x"
+m.put(d, [{"fp": "x", "rule": "B1", "severity": "minor", "message": "x"}], change="002-b")
+assert [e["count"] for e in x()] == [2], ("x put again in another change's file is still hidden", x())
+m.compact(d, d, max_entries=1, change="001-a")
+assert x() == [], "a second drop did not hide x"
+m.put(d, [{"fp": "x", "rule": "B1", "severity": "minor", "message": "x"}], change="001-a")
+assert [e["count"] for e in x()] == [1], ("x put again in the dropping change's file", x())
+PY
+check "074 AC-12 a lesson recorded again after compact dropped it is back, counting only records after the drop" 'python3 "$TMP/again.py" "$PLUGIN_DIR/lib" "$TMP/ag"'
 check "074 AC-12 compact caps the store through load and leaves every other file byte-identical" 'python3 "$TMP/cap.py" "$PLUGIN_DIR/lib" "$TMP/cap"'
 check "074 AC-12 a retired lesson held in two files (or the legacy file) is gone from load; no other file is written" 'python3 "$TMP/retired.py" "$PLUGIN_DIR/lib" "$TMP/ret"'
-for mu in 'if not any(r.get("dropped") for r in rs)/if not any(0 for r in rs)' '_write(path, list(own.values()))/_write(path, list(own.values())); _write(os.path.join(mem_dir, LEGACY), [])'; do
+for mu in 'if cut else/if 0 else' '_write(path, list(own.values()))/_write(path, list(own.values())); _write(os.path.join(mem_dir, LEGACY), [])'; do
   rm -rf "$TMP/mut/"* "$TMP/cap" "$TMP/ret" && sed "s/$mu/" "$PLUGIN_DIR/lib/review_memory.py" > "$TMP/mut/review_memory.py"
   check "074 AC-12 the compact tests catch the mutant ${mu#*/}" '! cmp -s "$PLUGIN_DIR/lib/review_memory.py" "$TMP/mut/review_memory.py" && ! { python3 "$TMP/cap.py" "$TMP/mut" "$TMP/cap" && python3 "$TMP/retired.py" "$TMP/mut" "$TMP/ret"; } 2>/dev/null'
 done
