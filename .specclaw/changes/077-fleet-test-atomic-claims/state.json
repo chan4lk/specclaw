@@ -1,11 +1,12 @@
 {
   "change": "077-fleet-test-atomic-claims",
-  "phase": "tasks",
+  "phase": "verify",
   "branch": "",
   "size": "bounded",
   "phases": {
     "proposal": {"status":"approved","at":"2026-12-28T18:15:20Z"},
     "spec": {"status":"done","at":"2026-12-28T18:18:43Z"},
-    "tasks": {"status":"done","at":"2026-12-28T18:19:23Z"}
+    "tasks": {"status":"done","at":"2026-12-28T18:19:23Z"},
+    "verify": {"status":"passed","at":"2026-12-28T19:37:51Z","verdict":"PASS"}
   }
 }

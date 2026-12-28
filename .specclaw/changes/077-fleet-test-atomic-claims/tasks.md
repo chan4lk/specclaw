@@ -13,7 +13,7 @@ Test first: the stress case fails on a uutils `mkdir` host without the lock. The
 
 ### Wave 1 — the lock and its stress case
 
-- [ ] `T1` — Serialize the fake API in stub_cluster; stress case for concurrent claims and creates (AC-1, AC-2, AC-3, AC-4)
+- [x] `T1` — Serialize the fake API in stub_cluster; stress case for concurrent claims and creates (AC-1, AC-2, AC-3, AC-4)
   - Files: plugins/specclaw-fleet/tests/lib/dispatch-env.sh, plugins/specclaw-fleet/tests/cases/ac6_fake_api_atomic.sh
   - Estimate: small
   - Kind: test
