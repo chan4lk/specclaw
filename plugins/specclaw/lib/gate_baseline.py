@@ -73,4 +73,3 @@ def write(root, tool, violations, symbol=default_symbol):
                  + ("\n" if rows else "") + "]}\n")
     os.replace(p + ".tmp", p)
     print(f"gate baseline: {sum(current.values())} {tool} violation(s) recorded in {PATH}", file=sys.stderr)
-
