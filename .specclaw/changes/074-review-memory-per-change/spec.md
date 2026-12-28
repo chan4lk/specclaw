@@ -45,15 +45,14 @@ another PR merges. Readers keep seeing one entry per fingerprint.
   `learn --apply`/`--reject` take `--change <c>` and refuse a change with no folder under `.specclaw/changes/`
   (or its archive) before any write, so a misspelt change creates no file (review round 5, B6). MCP `memory_put`
   refuses the same way. The dash's Approve/Reject ask for the change and pass it.
-- **FR-5** `compact(mem_dir, root, decay_days, max_entries, change)` rewrites only the change's file, and
-  refuses a change that has no memory file (a misspelt change is reported, no file is made; review round 5, B6). Decision: compact never rewrites another change's file or the
-  legacy file; each per-change file is bounded by one change's findings, so per-file compaction is
-  enough. A change is required: `compact`, MCP `memory_compact` and CLI `memory compact` refuse a
-  call with no change with a clear message and touch no file.
-  Whole-store compaction, including the legacy file, is a base-branch maintenance follow-up
-  (follow-ups.md), not part of this change (review round 2). Until then two limits hold: the legacy
-  file is never compacted, and `max_entries` and the decay apply per file, so many per-change files
-  can together hold more than `max_entries` (review round 3).
+- **FR-5** `compact(mem_dir, root, decay_days, max_entries, change)` prunes the whole store. The retired/stale
+  drop and the `max_entries` cap apply to the combined entries of every file, legacy included, in the order the
+  single-file code used (score, then fp), and a dropped fp leaves every file that holds it, so a retired lesson
+  held in several files is gone from all of them (review round 11, B1, coordinator decision (a)). `compact` is
+  the only writer of the legacy files. It is fail closed: every file is read before any write, and a failed
+  rewrite restores the files already rewritten. A change is required and must have a memory file: `compact`,
+  MCP `memory_compact` and CLI `memory compact` refuse a call with no change, or a misspelt one, with a clear
+  message and touch no file (review round 5, B6).
 - **FR-6** An empty change is refused. A change name that is `.`/`..`, contains `/` or `\`, or is a legacy name
   (`findings`, `_repo`, any case) is refused (`ValueError`), so a caller-supplied name cannot write outside the
   folder or into a legacy file.
@@ -62,7 +61,7 @@ another PR merges. Readers keep seeing one entry per fingerprint.
   directory) raises, in writers before any save and in readers too: a store that cannot be read is
   reported, never shown or rewritten as empty (review round 1).
 
-Nothing writes a shared memory file: every record, mark and compaction goes to one change's file. (`learn --apply`
+Every record and mark goes to one change's file. Only `compact`, a deliberate whole-store prune, rewrites other files. (`learn --apply`
 still appends to the shared `learned.md`, a human-approved rules file outside review memory.)
 
 ### Non-Functional Requirements
@@ -98,6 +97,10 @@ still appends to the shared `learned.md`, a human-approved rules file outside re
   merge cleanly.
 - **AC-11** `memory compact --change <typo>`, `learn --apply/--reject --change <typo>` and MCP `memory_put` with a
   missing change exit non-zero with a clear message and create no file.
+- **AC-12** Three files each under `max_entries` whose combined entries exceed it compact to `max_entries`
+  entries store-wide; a retired lesson held in two change files (and one in the legacy file) is gone from every
+  file; mutants that read only the change's own file or rewrite only the first file are caught; a failed
+  rewrite leaves every file byte-identical.
 
 ## Approach
 
@@ -106,7 +109,7 @@ changes except passing an optional change to compact.
 
 | File | Change |
 |---|---|
-| `plugins/specclaw-review/lib/review_memory.py` | `_file`, `_read`, combining `load`, per-file `save`/`put`/`mark`/`compact` |
+| `plugins/specclaw-review/lib/review_memory.py` | `_file`, `_read`, combining `load`, per-file `save`/`put`/`mark`, store-wide `compact` |
 | `plugins/specclaw-review/mcp/server.py` | `memory_compact` requires `change` |
 | `plugins/specclaw-review/bin/specclaw-review` | `memory compact --change`, `learn --change` |
 | `plugins/specclaw-review/lib/review_core.py` | `learn_apply`/`learn_reject` need an existing change |

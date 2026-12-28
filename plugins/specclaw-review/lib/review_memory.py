@@ -2,7 +2,7 @@
 
 One JSON object per line. Every write names a change and touches only its file, so parallel branches never
 edit the same file; `load` combines a fingerprint's records. findings.jsonl and _repo.jsonl are legacy: read,
-never written.
+and rewritten only by `compact`, which prunes the whole store.
 Reached only through this module (CLI and MCP server); the PreToolUse hook denies direct reads.
 """
 import hashlib
@@ -25,7 +25,7 @@ def fingerprint(rule, path, message):
 
 
 def _file(mem_dir, change=""):
-    """This change's file. Every writer needs a change; findings.jsonl and _repo.jsonl are read, never written."""
+    """This change's file. Every writer needs a change; findings.jsonl and _repo.jsonl are never a change's file."""
     if not change:
         raise ValueError("a memory write needs a change: name the change whose file to write")
     if change in (".", "..") or change.lower() in (LEGACY[:-6], "_repo") or "/" in change or "\\" in change:
@@ -89,13 +89,16 @@ def load(mem_dir):
     return [e for e in map(_combine, groups.values()) if e]
 
 
-def save(mem_dir, entries, change=""):
-    os.makedirs(mem_dir, exist_ok=True)
-    path = _file(mem_dir, change)
+def _write(path, entries):
     with open(path + ".tmp", "w", encoding="utf-8") as fh:
         for e in entries:
             fh.write(json.dumps(e, sort_keys=True) + "\n")
     os.replace(path + ".tmp", path)
+
+
+def save(mem_dir, entries, change=""):
+    os.makedirs(mem_dir, exist_ok=True)
+    _write(_file(mem_dir, change), entries)
 
 
 def put(mem_dir, items, change=""):
@@ -176,28 +179,45 @@ def closest(mem_dir, files, k):
 
 
 def compact(mem_dir, root, decay_days=180, max_entries=2000, change=""):
-    """Compact this change's file only; a fp also held in another file stays (it may carry a count or mark).
-    A change is required, and its file must exist: compact never touches another change's file or makes one."""
+    """Compact the whole store: the retired/stale drop and the max_entries cap apply to the combined entries of
+    every file (legacy included), and a dropped fp leaves every file that holds it. A change is required and
+    must have a memory file. Fail closed: every file is read before any write, and a failed rewrite restores
+    the files already rewritten, so the store is never left half pruned."""
     path = _file(mem_dir, change)
     if not os.path.lexists(path):
         raise ValueError(f"no memory file for change {change!r}: {os.path.basename(path)}")
-    entries = list(_read(path).values())
-    before = len(entries)
+    files = {n: _read(os.path.join(mem_dir, n)) for n in _names(mem_dir)}
+    groups = {}
+    for recs in files.values():
+        for fp, e in recs.items():
+            groups.setdefault(fp, []).append(e)
+    entries = [e for e in map(_combine, groups.values()) if e]
     cutoff = time.strftime("%Y-%m-%d", time.localtime(time.time() - decay_days * 86400))
-    shared = {fp for n in _names(mem_dir) if n != os.path.basename(path) for fp in _read(os.path.join(mem_dir, n))}
-    pinned = [e for e in entries if e["fp"] in shared]
     keep = []
     for e in entries:
-        if e["fp"] in shared or e.get("status") == "retired":
+        if e.get("status") == "retired":
             continue
         gone = e.get("files") and not any(os.path.exists(os.path.join(root, f)) for f in e["files"])
         if gone and e.get("last", "") < cutoff:
             continue
         keep.append(e)
-    if len(keep) > max_entries:
-        keep = sorted(keep, key=lambda e: (-_score(e, []), e["fp"]))[:max_entries]
-    save(mem_dir, pinned + keep, change)
-    return {"file": os.path.basename(path), "before": before, "after": len(pinned) + len(keep)}
+    keep = sorted(keep, key=lambda e: (-_score(e, []), e["fp"]))[:max_entries]
+    drop = {e["fp"] for e in entries} - {e["fp"] for e in keep}
+    hit = [n for n, recs in files.items() if drop.intersection(recs)]
+    done = []
+    try:
+        for n in hit:
+            p = os.path.join(mem_dir, n)
+            with open(p, "rb") as fh:
+                done.append((p, fh.read()))
+            _write(p, [e for fp, e in files[n].items() if fp not in drop])
+    except OSError:
+        for p, orig in done:
+            with open(p + ".tmp", "wb") as fh:
+                fh.write(orig)
+            os.replace(p + ".tmp", p)
+        raise
+    return {"before": len(entries), "after": len(keep), "rewrote": hit}
 
 
 def mark(mem_dir, fps, status, key="status", change=""):

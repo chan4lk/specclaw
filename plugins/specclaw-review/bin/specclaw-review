@@ -15,7 +15,7 @@
 #                                                      <sha> (the clean-loop PR status gate); prints the round file
 #                                                      (--pr-line, --check-head: accepted for CI snippets; same output)
 #   specclaw-review memory query --files <f>... [--budget N] [--k N]
-#   specclaw-review memory compact --change <c>        one change's file (refused when it has none)
+#   specclaw-review memory compact --change <c>        the whole store (refused when <c> has no file)
 #   specclaw-review learn [--apply <fp>... --change <c>] [--import <file>... [--apply]]
 #   specclaw-review learn --reject <fp>... --change <c>  never propose these lessons as rules again
 #                                                      (--change: the change whose memory file records the mark)
@@ -128,7 +128,8 @@ def main(argv):
                                       a.change)
                 except ValueError as e:
                     raise rc.ReviewError(str(e))
-                print(f"memory {res['file']}: {res['before']} -> {res['after']} entries")
+                rewrote = ", ".join(res["rewrote"]) or "nothing"
+                print(f"memory: {res['before']} -> {res['after']} entries; rewrote {rewrote}")
         elif a.cmd == "learn":
             if a.reject:
                 print(rc.learn_reject(cfg, a.reject, a.change))
