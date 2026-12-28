@@ -431,6 +431,21 @@ git checkout -q main && mkdir -p tests && printf 'touch "%s"\nexit 1\n' "$TMP/fp
 git add tests/main_only.sh && git commit -qm "main: its own test" && git checkout -q feat && git merge -q --no-edit main
 out_json '[]'; "$SR" run --change "$CH" --since "$H1" >/dev/null; rc=$?
 check "fix proof after a merge of main runs only the tests this change touched" '[ -f tests/main_only.sh ] && [ "$(git rev-list --count --merges "$H1..HEAD")" = 1 ] && [ "$rc" = 0 ] && [ "$(proof 2 status)" = proven ] && [ "$(field "$RD/round-2.json" "\",\".join(d[\"fix_proof\"][\"tests\"])")" = tests/check_fix.sh ] && [ ! -e "$TMP/fpm.main-test-ran" ]'
+# Whether the fix changed code is judged on the change's own files too. A round that changed only a test,
+# next to code that is not the change's own, is a test-only round run on the code before the change.
+for how in cherry-pick revert; do
+  fpround "$TMP/fpc-$how" "sh {files}"
+  case $how in
+    cherry-pick)  # main's code reaches the branch as a non-merge commit, then a merge of main
+      git checkout -q main && echo 'x = 1' > c.py && git add c.py && git commit -qm "main: c.py" && git checkout -q feat
+      git cherry-pick -x main >/dev/null && git merge -q --no-edit main ;;
+    revert)  # code changed and changed back
+      echo '# later' >> b.py && git commit -qam "b.py" && git revert --no-edit HEAD >/dev/null ;;
+  esac
+  mkdir -p tests && echo 'grep -q "a + 1" a.py' > tests/check_fix.sh && git add tests && git commit -qm "test only"
+  out_json '[]'; "$SR" run --change "$CH" --since "$H1" >/dev/null; rc=$?
+  check "fix proof: a test-only round beside code that is not the change's own ($how) runs on the code before the change" '[ "$rc" = 0 ] && [ "$(proof 2 status)" = proven ] && [ "$(proof 2 against)" = "$(git merge-base main HEAD)" ]'
+done
 # Fail closed: no merge-base means the change's own tests are unknown, so nothing runs and nothing is proven.
 for how in missing unrelated; do
   fpround "$TMP/fpmb-$how" "sh {files}"
