@@ -48,11 +48,13 @@ another PR merges. Readers keep seeing one entry per fingerprint.
 - **FR-5** `compact(mem_dir, root, decay_days, max_entries, change)` prunes the whole store but writes only the
   named change's file. The retired/stale drop and the one `max_entries` cap apply to the combined entries of
   every file, legacy included, in the order the single-file code used (score, then fp). Each dropped fp becomes
-  a count-0 tombstone in the change's file, stamped with the drop time (`dropped`). `put` stamps every record it
-  writes (`seen`), and `load` skips the records of a fp older than its newest tombstone in any file, so the
-  effective store is capped store-wide, other files are never edited (review rounds 11-12, coordinator
-  decision: tombstones), and a lesson recorded again after a drop is seen again, counting only the records
-  written after the drop (round 13). The write is a temp file renamed over the original; on failure the temp file is
+  a count-0 tombstone in the change's file, stamped with the drop time (`dropped`). `put` and `mark` stamp what
+  they write (`seen`, `marked`). One rule applies everywhere: a record (count, files, dates, status, marks) with
+  no stamp newer than its fp's newest tombstone in any file is absent. `load` skips it; `put` and `mark` start it
+  fresh (count 1 for a put, a bare mark for a mark) in whatever file they write. So the store is capped
+  store-wide, other files are never edited (review rounds 11-12, coordinator decision: tombstones), and a lesson
+  recorded or marked again after a drop gives the same result in any file (rounds 13-14). `load` never returns
+  the internal stamps. The write is a temp file renamed over the original; on failure the temp file is
   removed and the original is untouched. A change is required and must have a memory file: `compact`, MCP
   `memory_compact` and CLI `memory compact` refuse no change, or a misspelt one, and touch no file (round 5, B6).
 - **FR-6** An empty change is refused. A change name that is `.`/`..`, contains `/` or `\`, or is a legacy name
@@ -103,8 +105,10 @@ still appends to the shared `learned.md`, a human-approved rules file outside re
   `max_entries` entries; a retired lesson in two change files (and one in the legacy file) is absent from
   `load`; every file other than the change's is byte-identical; mutants where `load` ignores tombstones or
   `compact` writes a second file are caught; a failed write leaves no temp file and the change's file unchanged;
-  a lesson dropped by the cap and then put again (in another change's file, or after a second drop in the
-  dropping change's file) is in `load`, with the count of only the records written after the newest drop.
+  after a drop, a put of the lesson gives the identical fresh entry (count 1, today's dates, new files only,
+  status active) in the dropping change's file, a file holding a pre-drop record, and a new file; a `learn`
+  reject/apply mark after a drop takes effect in any of those files; `load` output holds no `seen`, `dropped`
+  or `marked`; mutants where marks carry no stamp or `put` bumps a pre-tombstone record in place are caught.
 
 ## Approach
 

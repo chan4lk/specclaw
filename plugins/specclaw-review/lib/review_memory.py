@@ -2,7 +2,8 @@
 
 One JSON object per line. Every write names a change and touches only its file, so parallel branches never
 edit the same file; `load` combines a fingerprint's records. `compact` prunes the whole store by writing tombstones
-(a `dropped` stamp) into its change's file only; `load` skips the records older than a fp's newest tombstone.
+(a `dropped` stamp) into its change's file only. `put` and `mark` stamp what they write, and a record with no stamp
+newer than its fp's newest tombstone is absent everywhere: `load` skips it, `put` and `mark` start it fresh.
 findings.jsonl and _repo.jsonl are legacy: read, never written.
 Reached only through this module (CLI and MCP server); the PreToolUse hook denies direct reads.
 """
@@ -82,19 +83,43 @@ def _combine(recs):
     return e
 
 
-def load(mem_dir):
+def _groups(mem_dir):
     groups = {}
     for name in _names(mem_dir):
         for fp, e in _read(os.path.join(mem_dir, name)).items():
             groups.setdefault(fp, []).append(e)
+    return groups
+
+
+def _cut(rs):
+    """A fp's newest tombstone stamp across its records, or ""."""
+    return max((r["dropped"] for r in rs if r.get("dropped")), default="")
+
+
+def _stamp(r):
+    """A record's newest put or mark stamp."""
+    return max([r.get("seen", "")] + list(r.get("marked", {}).values()))
+
+
+def _fresh(own, fp, cut):
+    """A record of fp with no stamp newer than its newest tombstone is absent: keep only this file's tombstone."""
+    r = own.get(fp)
+    if cut and r and _stamp(r) <= cut:
+        own[fp] = {"fp": fp, "count": 0, **({"dropped": r["dropped"]} if r.get("dropped") else {})}
+
+
+def _entries(groups):
     out = []
     for rs in groups.values():
-        # a tombstone hides the records written before it, in every file; a later put is seen again
-        cut = max((r["dropped"] for r in rs if r.get("dropped")), default="")
-        e = _combine([r for r in rs if r.get("seen", "") > cut]) if cut else _combine(rs)
+        cut = _cut(rs)
+        e = _combine([r for r in rs if _stamp(r) > cut] if cut else rs)
         if e:
-            out.append({k: v for k, v in e.items() if k not in ("seen", "dropped")})
+            out.append({k: v for k, v in e.items() if k not in ("seen", "dropped", "marked")})
     return out
+
+
+def load(mem_dir):
+    return _entries(_groups(mem_dir))
 
 
 def _write(path, entries):
@@ -119,7 +144,8 @@ def save(mem_dir, entries, change=""):
 def put(mem_dir, items, change=""):
     """Upsert findings into this change's file. A repeat there bumps count/last and merges files."""
     own = _read(_file(mem_dir, change))
-    known = {e["fp"] for e in load(mem_dir)}
+    groups = _groups(mem_dir)
+    known = {e["fp"] for e in _entries(groups)}
     today = time.strftime("%Y-%m-%d")
     stamp = f"{time.time():.6f}"
     added = bumped = 0
@@ -129,6 +155,7 @@ def put(mem_dir, items, change=""):
         bumped += fp in known
         added += fp not in known
         known.add(fp)
+        _fresh(own, fp, _cut(groups.get(fp, ())))
         if fp in own and own[fp].get("count"):
             e = own[fp]
             e["count"] = int(e.get("count", 1)) + 1
@@ -198,7 +225,8 @@ def closest(mem_dir, files, k):
 def compact(mem_dir, root, decay_days=180, max_entries=2000, change=""):
     """Prune the whole store, writing only this change's file. The retired/stale drop and the max_entries cap
     apply to the combined entries of every file (legacy included); each dropped fp becomes a count-0 tombstone
-    in this change's file, which hides every file's older records of that fp from `load`. A change is required, and its file must exist."""
+    in this change's file, which makes every file's older records of that fp absent. A change is required, and its
+    file must exist."""
     path = _file(mem_dir, change)
     if not os.path.lexists(path):
         raise ValueError(f"no memory file for change {change!r}: {os.path.basename(path)}")
@@ -226,12 +254,14 @@ def mark(mem_dir, fps, status, key="status", change=""):
     """Mark known fps in this change's file (a count-0 stub for a fp held elsewhere); the newest mark wins.
     No known fp writes nothing."""
     path = _file(mem_dir, change)
-    hit = {e["fp"] for e in load(mem_dir)} & set(fps)
+    groups = _groups(mem_dir)
+    hit = {e["fp"] for e in _entries(groups)} & set(fps)
     if not hit:
         return 0
     own = _read(path)
     stamp = f"{time.time():.6f}"
     for fp in hit:
+        _fresh(own, fp, _cut(groups[fp]))
         e = own.setdefault(fp, {"fp": fp, "count": 0})
         e[key] = status
         e.setdefault("marked", {})[key] = stamp

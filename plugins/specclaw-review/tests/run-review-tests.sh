@@ -798,27 +798,49 @@ m.compact(d, d, change="001-a")
 assert others() == before, "compact wrote a file other than its change's"
 assert sorted(e["fp"] for e in m.load(d)) == ["a", "b", "c", "k"], m.load(d)
 PY
-# A tombstone hides only records older than itself: a lesson recorded again after a drop is back, and only the
-# records written after the newest drop count (round 13 B1).
-cat > "$TMP/again.py" <<"PY"
-import json, os, sys; sys.path.insert(0, sys.argv[1]); import review_memory as m
-d = sys.argv[2]; os.makedirs(d)
-w = lambda n, *rs: open(os.path.join(d, n), "w").write("".join(json.dumps(r) + "\n" for r in rs))
-rec = lambda fp, sev: {"fp": fp, "rule": "B1", "severity": sev, "lesson": fp, "files": [], "count": 1,
-                       "first": "2026-01-01", "last": "2026-01-01", "status": "active"}
+# One rule (round 14, coordinator): a record with no stamp (put or mark) newer than its fp's newest tombstone is
+# absent. A re-record after a drop starts fresh at count 1 wherever it lands, a mark after a drop takes effect
+# wherever it lands, and load shows no internal stamps.
+cat > "$TMP/tomb.py" <<"PY"
+import json, os, shutil, sys, time; sys.path.insert(0, sys.argv[1]); import review_memory as m
+base = sys.argv[2]; d0 = os.path.join(base, "start"); os.makedirs(d0)
+w = lambda n, *rs: open(os.path.join(d0, n), "w").write("".join(json.dumps(r) + "\n" for r in rs))
+rec = lambda fp, sev, **k: dict({"fp": fp, "rule": "B1", "severity": sev, "lesson": fp, "files": [], "count": 1,
+                                 "first": "2026-01-01", "last": "2026-01-01", "status": "active"}, **k)
 w("001-a.jsonl", rec("a1", "blocker"))
-w("002-b.jsonl", rec("x", "minor"))
-x = lambda: [e for e in m.load(d) if e["fp"] == "x"]
-m.compact(d, d, max_entries=1, change="001-a")
-assert x() == [], "the cap did not drop x"
-m.put(d, [{"fp": "x", "rule": "B1", "severity": "minor", "message": "x"}], change="002-b")
-assert [e["count"] for e in x()] == [2], ("x put again in another change's file is still hidden", x())
-m.compact(d, d, max_entries=1, change="001-a")
-assert x() == [], "a second drop did not hide x"
-m.put(d, [{"fp": "x", "rule": "B1", "severity": "minor", "message": "x"}], change="001-a")
-assert [e["count"] for e in x()] == [1], ("x put again in the dropping change's file", x())
+w("002-b.jsonl", rec("x", "minor", count=3, files=["old.py"], status="ruled"))
+w("003-c.jsonl", rec("x", "minor", count=2, files=["old2.py"]))
+m.compact(d0, d0, max_entries=1, change="001-a")
+x = lambda d: [e for e in m.load(d) if e["fp"] == "x"]
+clean = lambda d: all(not {"seen", "dropped", "marked"} & set(e) for e in m.load(d))
+assert x(d0) == [], "the cap did not drop x"
+today = time.strftime("%Y-%m-%d")
+want = {"fp": "x", "rule": "B1", "severity": "minor", "lesson": "x", "files": ["new.py"], "count": 1,
+        "first": today, "last": today, "status": "active"}
+def copy(name):
+    d = os.path.join(base, name); shutil.copytree(d0, d); return d
+def reput(d, change):
+    m.put(d, [{"fp": "x", "rule": "B1", "severity": "minor", "file": "new.py", "message": "x"}], change=change)
+if sys.argv[3] == "again":   # the dropping change's file, a file with a pre-drop record, a new file
+    for change in ("001-a", "002-b", "004-d"):
+        d = copy(change); reput(d, change)
+        got = [{k: v for k, v in e.items() if k != "change"} for e in x(d)]
+        assert got == [want] and clean(d), (change, x(d), m.load(d))
+else:                        # learn --reject / --apply marks after a drop and a re-put in 002-b
+    for change in ("001-a", "002-b", "003-c", "004-d"):
+        for key, val in (("learn", "rejected"), ("status", "ruled")):
+            d = copy(change + key); reput(d, "002-b")
+            assert m.mark(d, ["x"], val, key=key, change=change) == 1
+            got = x(d)
+            assert len(got) == 1 and got[0].get(key) == val and got[0]["count"] == 1, (change, key, got)
+            assert got[0]["files"] == ["new.py"] and clean(d), (change, key, m.load(d))
 PY
-check "074 AC-12 a lesson recorded again after compact dropped it is back, counting only records after the drop" 'python3 "$TMP/again.py" "$PLUGIN_DIR/lib" "$TMP/ag"'
+check "074 AC-12 a re-record after a drop starts fresh at count 1 in the dropping file, another change's file and a new file" 'python3 "$TMP/tomb.py" "$PLUGIN_DIR/lib" "$TMP/ag" again'
+check "074 AC-12 learn --reject/--apply marks after a drop take effect wherever they land; load shows no internal stamps" 'python3 "$TMP/tomb.py" "$PLUGIN_DIR/lib" "$TMP/mk" marks'
+for mu in 'mark stamps do not count|s/ + list(r.get("marked", {}).values())//' 'put bumps a pre-tombstone record in place|s/_fresh(own, fp, _cut(groups.get(fp, ())))/_fresh(own, fp, "")/'; do
+  rm -rf "$TMP/mut/"* "$TMP/ag" "$TMP/mk" && sed "${mu#*|}" "$PLUGIN_DIR/lib/review_memory.py" > "$TMP/mut/review_memory.py"
+  check "074 AC-12 the tombstone tests catch the mutant: ${mu%%|*}" '! cmp -s "$PLUGIN_DIR/lib/review_memory.py" "$TMP/mut/review_memory.py" && ! { python3 "$TMP/tomb.py" "$TMP/mut" "$TMP/ag" again && python3 "$TMP/tomb.py" "$TMP/mut" "$TMP/mk" marks; } 2>/dev/null'
+done
 check "074 AC-12 compact caps the store through load and leaves every other file byte-identical" 'python3 "$TMP/cap.py" "$PLUGIN_DIR/lib" "$TMP/cap"'
 check "074 AC-12 a retired lesson held in two files (or the legacy file) is gone from load; no other file is written" 'python3 "$TMP/retired.py" "$PLUGIN_DIR/lib" "$TMP/ret"'
 for mu in 'if cut else/if 0 else' '_write(path, list(own.values()))/_write(path, list(own.values())); _write(os.path.join(mem_dir, LEGACY), [])'; do
