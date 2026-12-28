@@ -393,10 +393,10 @@ check "redesign: block, not proven re-opens every major the reviewer closed; a r
 fpround "$TMP/fp3" "sh {files}"
 mkdir -p tests && echo 'exit 0' > tests/check_fix.sh && fix
 out_json '[]'; "$SR" run --change "$CH" --since "$H1" >/dev/null; rc=$?
-check "AC-5 a test that already passes on the pre-fix commit proves nothing" '[ "$rc" = 1 ] && proof 2 reason | grep -q "pass on the pre-fix commit" && [ "$(carried 2)" = 1 ]'
+check "AC-5 a test that already passes on the pre-fix commit proves nothing: the proof failed" '[ "$rc" = 1 ] && [ "$(proof 2 status)" = failed ] && proof 2 reason | grep -q "pass on the pre-fix commit" && [ "$(carried 2)" = 1 ] && field "$RD/round-2.json" "d[\"findings\"][0][\"carried\"]" | grep -q "^fix proof failed: the changed tests pass on the pre-fix commit"'
 echo 'exit 1' > tests/check_fix.sh && git commit -qam "test fails" && H2="$(git rev-parse HEAD)"
 "$SR" run --change "$CH" --since "$H2" >/dev/null; rc=$?
-check "AC-5 a test that fails on HEAD is not proven (and the pre-fix commit is still H1)" '[ "$rc" != 0 ] && proof 3 reason | grep -q "fail on HEAD" && [ "$(proof 3 base)" = "$H1" ]'
+check "AC-5 a test that fails on HEAD is not proven, not failed (and the pre-fix commit is still H1)" '[ "$rc" != 0 ] && [ "$(proof 3 status)" = not_proven ] && proof 3 reason | grep -q "fail on HEAD" && [ "$(proof 3 base)" = "$H1" ]'
 fpround "$TMP/fp4" "sh {files}"
 fix; out_json '[]'; "$SR" run --change "$CH" --since "$H1" >/dev/null; rc=$?
 check "AC-5 no added or changed test file is not proven" '[ "$rc" = 1 ] && proof 2 reason | grep -q "no test file"'
@@ -420,7 +420,7 @@ fptestonly() {  # $1 repo, $2 the test round 3 writes; leaves round 3's rc in $r
 fptestonly "$TMP/fpt1" 'grep -qx "    return a + 2" a.py'
 check "fix proof: a test-only round is proven on the code before the change" '[ "$(proof 2 status)" = proven ] && [ "$rc" = 0 ] && [ "$(proof 3 status)" = proven ] && [ "$(proof 3 base)" = "$H2" ] && [ "$(proof 3 against)" = "$(git merge-base main HEAD)" ] && [ "$(carried 3)" = 0 ]'
 fptestonly "$TMP/fpt2" 'grep -q "return a" a.py'
-check "fix proof: a test-only round whose test passes before the change too is not proven" '[ "$rc" = 1 ] && [ "$(proof 3 status)" = not_proven ] && [ "$(carried 3)" = 1 ]'
+check "fix proof: a test-only round whose test passes before the change too failed the proof" '[ "$rc" = 1 ] && [ "$(proof 3 status)" = failed ] && [ "$(carried 3)" = 1 ]'
 
 fpround "$TMP/fp5" "sh {files}"
 fix; out_json '[]'; "$SR" run --change "$CH" --since "$H1" >/dev/null
@@ -479,6 +479,52 @@ check "fix_proof unknown value: refused with an error, no round written, never r
 mkrepo "$TMP/fpw5"; out_json "$MAJOR"; "$SR" run --change "$CH" >/dev/null; H1="$(git rev-parse HEAD)"
 fix; out_json '[]'; "$SR" run --change "$CH" --since "$H1" >/dev/null; rc=$?
 check "fix_proof unset defaults to warn" '[ "$rc" = 0 ] && [ "$(proof 2 mode)" = warn ]'
+
+# After a base-branch merge the proof runs only the change's own tests: a test the merge brought in that
+# cannot pass here is not the fix's (it sorts first, so `sh {files}` would run it).
+fpround "$TMP/fpm" "sh {files}"
+git checkout -q main && mkdir -p tests && echo 'exit 1' > tests/a_main_only.sh && git add -A && git commit -qm "main test" && git checkout -q feat
+git merge -q --no-edit main && echo 'grep -q "a + 2" a.py' > tests/check_fix.sh && fix
+out_json '[]'; "$SR" run --change "$CH" --since "$H1" >/dev/null; rc=$?
+check "fix proof after a base-branch merge runs only the change's own tests" '[ "$rc" = 0 ] && [ "$(proof 2 status)" = proven ] && proof 2 tests | grep -q check_fix.sh && ! proof 2 tests | grep -q a_main_only'
+
+# Tests that cannot run here (no database, no docker) leave the proof not proven, never failed. A run
+# recorded elsewhere (`proof`) closes it in the next --since round or the final pass. HAS_DB stands in
+# for the missing service.
+unset HAS_DB
+fpgap() {  # $1 repo; leaves round 2 not proven at the fix commit $F, its CLI output in $out
+  fpround "$1" "sh {files}"
+  mkdir -p tests && echo 'test -n "${HAS_DB:-}" && grep -q "a + 2" a.py' > tests/check_fix.sh && fix; F="$(git rev-parse HEAD)"
+  out_json '[]'; out="$("$SR" run --change "$CH" --since "$H1")"; rc=$?
+}
+record() { "$SR" proof --change "$CH" --failed-on "$1" --passed-on "$F" --tests "${2:-tests/check_fix.sh}" --command "HAS_DB=1 sh tests/check_fix.sh" >/dev/null && git add -A && git commit -qm "recorded proof"; }
+fpgap "$TMP/fpg1"
+check "fix proof: tests that cannot run here are not proven, carried, and the CLI says how to record a run elsewhere" '[ "$rc" = 1 ] && [ "$(proof 2 status)" = not_proven ] && [ "$(carried 2)" = 1 ] && grep -q "proof --change .* --failed-on $H1 --passed-on $F --tests tests/check_fix.sh" <<<"$out"'
+record "$H1"
+"$SR" run --change "$CH" --since "$F" >/dev/null; rc=$?
+check "fix proof: a recorded run closes the not-proven fix in the next --since round" '[ "$rc" = 0 ] && [ "$(proof 3 status)" = proven ] && proof 3 reason | grep -q "^recorded run elsewhere" && proof 3 here | grep -q "fail on HEAD" && [ "$(carried 3)" = 0 ]'
+"$SR" run --change "$CH" --final >/dev/null
+check "fix proof: then the final pass is clean and the verdict OK" '"$SR" verdict --change "$CH" >/dev/null'
+fpgap "$TMP/fpg2"; record "$H1"
+"$SR" run --change "$CH" --final >/dev/null; rc=$?
+check "fix proof: a final pass right after a not-proven round accepts a recorded run" '[ "$rc" = 0 ] && [ "$(proof 3 status)" = proven ] && "$SR" verdict --change "$CH" >/dev/null'
+fpgap "$TMP/fpg3"; record "$H1"
+echo '# later' >> b.py && git commit -qam "code after the recorded run"
+"$SR" run --change "$CH" --since "$F" >/dev/null
+check "fix proof: a recorded run followed by a code change is stale and not accepted" '[ "$(proof 3 status)" = not_proven ] && [ "$(carried 3)" = 1 ]'
+fpgap "$TMP/fpg4"; record "$(git merge-base main HEAD)"; record "$H1" tests/other.sh
+"$SR" run --change "$CH" --since "$F" >/dev/null
+check "fix proof: a recorded run from another pre-fix commit, or of other tests, is not accepted" '[ "$(proof 3 status)" = not_proven ] && [ "$(carried 3)" = 1 ]'
+check "proof refuses an option for a commit, a fix not after the pre-fix commit, and an empty command" '! "$SR" proof --change "$CH" --failed-on=--output=x --passed-on "$F" --tests t --command c 2>/dev/null && ! "$SR" proof --change "$CH" --failed-on "$F" --passed-on "$H1" --tests t --command c 2>/dev/null && ! "$SR" proof --change "$CH" --failed-on "$H1" --passed-on "$F" --tests t --command " " 2>/dev/null && [ ! -e --output=x ]'
+fpround "$TMP/fpg6" "sh {files}"
+fix; F="$(git rev-parse HEAD)"; out_json '[]'; out="$("$SR" run --change "$CH" --since "$H1")"; record "$H1"
+"$SR" run --change "$CH" --since "$F" >/dev/null
+check "fix proof: a fix that changed no test is not proven by a recorded run, and the CLI gives no hint" '[ "$(proof 3 status)" = not_proven ] && proof 3 reason | grep -q "no test file" && [ "$(carried 3)" = 1 ] && ! grep -q "record it" <<<"$out"'
+fpround "$TMP/fpg5" "sh {files}"
+mkdir -p tests && echo 'exit 0' > tests/check_fix.sh && fix; F="$(git rev-parse HEAD)"
+out_json '[]'; "$SR" run --change "$CH" --since "$H1" >/dev/null; record "$H1"
+"$SR" run --change "$CH" --since "$F" >/dev/null
+check "fix proof: a recorded run never overrides tests that ran here and pass on the pre-fix commit" '[ "$(proof 3 status)" = failed ] && [ "$(carried 3)" = 1 ] && grep -q "fix proof failed: the changed tests pass on" <<<"$("$SR" verdict --change "$CH")"'
 
 # 061 AC-7: promotion threshold — 3 changes by default, review.learn_threshold overrides.
 mkrepo "$TMP/lt"
