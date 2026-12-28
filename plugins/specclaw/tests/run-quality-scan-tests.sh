@@ -139,6 +139,20 @@ rm "$BL"; out="$(cd "$TMP/q" && PATH="$TMP/bare" "$SCAN" . --write-baseline 2>/d
 check "076 --write-baseline refuses when a tool did not run" '[ "$rc" = 2 ] && [ ! -e "$BL" ]'
 printf '{"version": 1, "entries": []}\n' > "$BL"; out="$(cd "$TMP/q" && PATH="$TMP/bare" "$SCAN" . --gate 2>/dev/null)"; rc=$?
 check "076 a tool that did not run stays exit 2 with a baseline" '[ "$rc" = 2 ] && [ "$(jq -r .gate <<<"$out")" = not_run ]'
+# The gate and the baseline read one rule list: each rule is written once, and a copy of the tool with
+# that rule loosened fails on it with an empty baseline. duplication_high 99 keeps the fake clone quiet.
+mkdir -p "$TMP/plug/bin"; ln -s "$PLUGIN_DIR/lib" "$TMP/plug/lib"
+printf 'quality:\n  duplication_high: 99\n' > "$TMP/q/.specclaw/config.yaml"
+while IFS='|' read -r rule pat rep row; do
+  src="$(cat "$SCAN")"; printf '%s\n' "${src//"$pat"/"$rep"}" > "$TMP/plug/bin/qs"; chmod +x "$TMP/plug/bin/qs"
+  eval "fn $row" > "$FUNCS"; printf '{"version": 1, "entries": []}\n' > "$BL"
+  out="$(cd "$TMP/q" && PATH="$TMP/fakebl:/usr/bin:/bin" "$TMP/plug/bin/qs" . --gate 2>/dev/null)"; rc=$?
+  check "076 one rule list for gate and baseline: $rule" '[ "$(grep -cF "$pat" "$SCAN")" = 1 ] && [ "$rc" = 1 ] && [ "$(jq -c "[.baseline.new[] | .rule]" <<<"$out")" = "[\"$rule\"]" ]'
+done <<'ROWS'
+complexity|.ccn > $th.complexity_high|.ccn > $th.complexity_warn|beta 15 40 5 44
+function_length|.length > $th.function_length_high|.length > $th.function_length_warn|beta 3 100 5 104
+duplicate|$pct > $th.duplication_high|$pct > $th.duplication_warn|beta 3 40 5 44
+ROWS
 
 echo
 [ "$FAILS" -eq 0 ] && echo "All quality-scan tests passed." || echo "$FAILS failure(s)."
