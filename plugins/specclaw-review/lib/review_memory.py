@@ -1,8 +1,9 @@
 """Review memory: a repo-committed, bounded lesson store, one file per change (<change>.jsonl).
 
 One JSON object per line. Every write names a change and touches only its file, so parallel branches never
-edit the same file; `load` combines a fingerprint's records. findings.jsonl and _repo.jsonl are legacy: read,
-and rewritten only by `compact`, which prunes the whole store.
+edit the same file; `load` combines a fingerprint's records and skips any fp with a tombstone (a count-0 record
+with `dropped`) in any file. `compact` prunes the whole store by writing tombstones into its change's file only.
+findings.jsonl and _repo.jsonl are legacy: read, never written.
 Reached only through this module (CLI and MCP server); the PreToolUse hook denies direct reads.
 """
 import hashlib
@@ -25,7 +26,7 @@ def fingerprint(rule, path, message):
 
 
 def _file(mem_dir, change=""):
-    """This change's file. Every writer needs a change; findings.jsonl and _repo.jsonl are never a change's file."""
+    """This change's file. Every writer needs a change; findings.jsonl and _repo.jsonl are read, never written."""
     if not change:
         raise ValueError("a memory write needs a change: name the change whose file to write")
     if change in (".", "..") or change.lower() in (LEGACY[:-6], "_repo") or "/" in change or "\\" in change:
@@ -86,14 +87,21 @@ def load(mem_dir):
     for name in _names(mem_dir):
         for fp, e in _read(os.path.join(mem_dir, name)).items():
             groups.setdefault(fp, []).append(e)
-    return [e for e in map(_combine, groups.values()) if e]
+    return [e for e in (_combine(rs) for rs in groups.values() if not any(r.get("dropped") for r in rs)) if e]
 
 
 def _write(path, entries):
-    with open(path + ".tmp", "w", encoding="utf-8") as fh:
-        for e in entries:
-            fh.write(json.dumps(e, sort_keys=True) + "\n")
-    os.replace(path + ".tmp", path)
+    """Write a temp file and rename it over `path`; on failure the temp file is removed and `path` is untouched."""
+    tmp = path + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            for e in entries:
+                fh.write(json.dumps(e, sort_keys=True) + "\n")
+        os.replace(tmp, path)
+    except OSError:
+        if os.path.isfile(tmp):
+            os.remove(tmp)
+        raise
 
 
 def save(mem_dir, entries, change=""):
@@ -179,19 +187,14 @@ def closest(mem_dir, files, k):
 
 
 def compact(mem_dir, root, decay_days=180, max_entries=2000, change=""):
-    """Compact the whole store: the retired/stale drop and the max_entries cap apply to the combined entries of
-    every file (legacy included), and a dropped fp leaves every file that holds it. A change is required and
-    must have a memory file. Fail closed: every file is read before any write, and a failed rewrite restores
-    the files already rewritten, so the store is never left half pruned."""
+    """Prune the whole store, writing only this change's file. The retired/stale drop and the max_entries cap
+    apply to the combined entries of every file (legacy included); each dropped fp becomes a count-0 tombstone
+    in this change's file, which `load` honours everywhere. A change is required, and its file must exist."""
     path = _file(mem_dir, change)
     if not os.path.lexists(path):
         raise ValueError(f"no memory file for change {change!r}: {os.path.basename(path)}")
-    files = {n: _read(os.path.join(mem_dir, n)) for n in _names(mem_dir)}
-    groups = {}
-    for recs in files.values():
-        for fp, e in recs.items():
-            groups.setdefault(fp, []).append(e)
-    entries = [e for e in map(_combine, groups.values()) if e]
+    own = _read(path)
+    entries = load(mem_dir)
     cutoff = time.strftime("%Y-%m-%d", time.localtime(time.time() - decay_days * 86400))
     keep = []
     for e in entries:
@@ -203,21 +206,10 @@ def compact(mem_dir, root, decay_days=180, max_entries=2000, change=""):
         keep.append(e)
     keep = sorted(keep, key=lambda e: (-_score(e, []), e["fp"]))[:max_entries]
     drop = {e["fp"] for e in entries} - {e["fp"] for e in keep}
-    hit = [n for n, recs in files.items() if drop.intersection(recs)]
-    done = []
-    try:
-        for n in hit:
-            p = os.path.join(mem_dir, n)
-            with open(p, "rb") as fh:
-                done.append((p, fh.read()))
-            _write(p, [e for fp, e in files[n].items() if fp not in drop])
-    except OSError:
-        for p, orig in done:
-            with open(p + ".tmp", "wb") as fh:
-                fh.write(orig)
-            os.replace(p + ".tmp", p)
-        raise
-    return {"before": len(entries), "after": len(keep), "rewrote": hit}
+    if drop:
+        own.update({fp: {"fp": fp, "count": 0, "dropped": True} for fp in drop})
+        _write(path, list(own.values()))
+    return {"file": os.path.basename(path), "before": len(entries), "after": len(keep)}
 
 
 def mark(mem_dir, fps, status, key="status", change=""):

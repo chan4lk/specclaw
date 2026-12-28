@@ -764,7 +764,8 @@ for mu in 'count=sum(/count=max(' 'max(marks,/min(marks,'; do
   rm -rf "$TMP/mut/"* "$TMP/cmu" && sed "s/$mu/" "$PLUGIN_DIR/lib/review_memory.py" > "$TMP/mut/review_memory.py"
   check "074 AC-6 the combine test catches the mutant $mu" 'grep -qF "${mu%/*}" "$PLUGIN_DIR/lib/review_memory.py" && ! python3 "$TMP/combine.py" "$TMP/mut" "$TMP/cmu" 2>/dev/null'
 done
-# AC-12: compact is store-wide (round 11, B1 a73057b7948d). Each file is under max_entries, the store is over it.
+# AC-12: compact caps the store, not each file, and writes only its change's file: each dropped fp becomes a
+# count-0 tombstone there, and load skips a tombstoned fp (round 11 B1 a73057b7948d, round 12 B1; coordinator).
 cat > "$TMP/cap.py" <<"PY"
 import json, os, sys; sys.path.insert(0, sys.argv[1]); import review_memory as m
 d = sys.argv[2]; os.makedirs(d)
@@ -774,7 +775,10 @@ rec = lambda fp, sev, **k: dict({"fp": fp, "rule": "B1", "severity": sev, "lesso
 w("001-a.jsonl", rec("a1", "blocker"), rec("a2", "minor"))
 w("002-b.jsonl", rec("b1", "major"), rec("b2", "minor"))
 w("003-c.jsonl", rec("c1", "blocker"), rec("c2", "major"))
+others = lambda: {n: open(os.path.join(d, n), "rb").read() for n in os.listdir(d) if n != "001-a.jsonl"}
+before = others()
 r = m.compact(d, d, max_entries=4, change="001-a")
+assert others() == before, "compact wrote a file other than its change's"
 assert sorted(e["fp"] for e in m.load(d)) == ["a1", "b1", "c1", "c2"], m.load(d)
 assert (r["before"], r["after"]) == (6, 4), r
 PY
@@ -788,36 +792,35 @@ w("findings.jsonl", rec("L", status="retired"), rec("k"))
 w("001-a.jsonl", rec("a"))
 w("002-b.jsonl", rec("r", status="retired"), rec("b"))
 w("003-c.jsonl", rec("r"), rec("c"))
+others = lambda: {n: open(os.path.join(d, n), "rb").read() for n in os.listdir(d) if n != "001-a.jsonl"}
+before = others()
 m.compact(d, d, change="001-a")
-held = {n: set(m._read(os.path.join(d, n))) for n in os.listdir(d)}
-assert held == {"findings.jsonl": {"k"}, "001-a.jsonl": {"a"}, "002-b.jsonl": {"b"}, "003-c.jsonl": {"c"}}, held
+assert others() == before, "compact wrote a file other than its change's"
+assert sorted(e["fp"] for e in m.load(d)) == ["a", "b", "c", "k"], m.load(d)
 PY
-check "074 AC-12 compact caps the combined store, not each file" 'python3 "$TMP/cap.py" "$PLUGIN_DIR/lib" "$TMP/cap"'
-check "074 AC-12 a retired lesson held in two files is dropped from both (and from the legacy file)" 'python3 "$TMP/retired.py" "$PLUGIN_DIR/lib" "$TMP/ret"'
-for mu in 'for n in _names(mem_dir)}/for n in _names(mem_dir) if n == os.path.basename(path)}' 'drop.intersection(recs)]/drop.intersection(recs)][:1]'; do
+check "074 AC-12 compact caps the store through load and leaves every other file byte-identical" 'python3 "$TMP/cap.py" "$PLUGIN_DIR/lib" "$TMP/cap"'
+check "074 AC-12 a retired lesson held in two files (or the legacy file) is gone from load; no other file is written" 'python3 "$TMP/retired.py" "$PLUGIN_DIR/lib" "$TMP/ret"'
+for mu in 'if not any(r.get("dropped") for r in rs)/if not any(0 for r in rs)' '_write(path, list(own.values()))/_write(path, list(own.values())); _write(os.path.join(mem_dir, LEGACY), [])'; do
   rm -rf "$TMP/mut/"* "$TMP/cap" "$TMP/ret" && sed "s/$mu/" "$PLUGIN_DIR/lib/review_memory.py" > "$TMP/mut/review_memory.py"
-  check "074 AC-12 the compact tests catch the mutant ${mu%%/*}" '! cmp -s "$PLUGIN_DIR/lib/review_memory.py" "$TMP/mut/review_memory.py" && ! { python3 "$TMP/cap.py" "$TMP/mut" "$TMP/cap" && python3 "$TMP/retired.py" "$TMP/mut" "$TMP/ret"; } 2>/dev/null'
+  check "074 AC-12 the compact tests catch the mutant ${mu#*/}" '! cmp -s "$PLUGIN_DIR/lib/review_memory.py" "$TMP/mut/review_memory.py" && ! { python3 "$TMP/cap.py" "$TMP/mut" "$TMP/cap" && python3 "$TMP/retired.py" "$TMP/mut" "$TMP/ret"; } 2>/dev/null'
 done
-check "074 AC-12 a failed rewrite restores every file, so compact never leaves a half-pruned store" 'python3 - "$PLUGIN_DIR/lib" "$TMP/fc" <<"PY"
+check "074 AC-12 a failed write leaves no temp file and the change's file unchanged" 'python3 - "$PLUGIN_DIR/lib" "$TMP/fc" <<"PY"
 import json, os, sys; sys.path.insert(0, sys.argv[1]); import review_memory as m
 d = sys.argv[2]; os.makedirs(d)
-rec = lambda fp, st: {"fp": fp, "rule": "B1", "severity": "major", "lesson": fp, "files": [], "count": 1,
-                      "first": "2026-01-01", "last": "2026-01-01", "status": st}
-for n in ("001-a", "002-b", "003-c"):
-    open(os.path.join(d, n + ".jsonl"), "w").write(json.dumps(rec("r", "retired")) + "\n" + json.dumps(rec(n, "active")) + "\n")
-before = {n: open(os.path.join(d, n), "rb").read() for n in os.listdir(d)}
-real, calls = m._write, []
-def flaky(path, entries):
-    calls.append(path)
-    if len(calls) == 2:
-        raise OSError("disk full")
-    real(path, entries)
-m._write = flaky
+p = os.path.join(d, "001-a.jsonl")
+open(p, "w").write(json.dumps({"fp": "r", "rule": "B1", "severity": "major", "lesson": "r", "files": [], "count": 1,
+                               "first": "2026-01-01", "last": "2026-01-01", "status": "retired"}) + "\n")
+before = open(p, "rb").read()
+def fail(*a):
+    raise OSError("disk full")
+real, m.os.replace = m.os.replace, fail
 try:
     m.compact(d, d, change="001-a"); raise SystemExit("no error")
 except OSError:
     pass
-assert {n: open(os.path.join(d, n), "rb").read() for n in os.listdir(d) if n.endswith(".jsonl")} == before
+finally:
+    m.os.replace = real
+assert open(p, "rb").read() == before and os.listdir(d) == ["001-a.jsonl"], os.listdir(d)
 PY'
 check "074 AC-3 a legacy findings.jsonl loads exactly as stored, and a put never writes it" 'python3 - "$PLUGIN_DIR/lib" "$TMP/lg" <<"PY"
 import json, os, sys; sys.path.insert(0, sys.argv[1]); import review_memory as m
@@ -842,7 +845,7 @@ PY'
 mkdir -p "$TMP/mc/.specclaw/changes/001-x" && cd "$TMP/mc" && git init -q
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"memory_put","arguments":{"findings":[{"rule":"B1","file":"a.py","message":"m"}],"change":"001-x"}}}' | python3 "$PLUGIN_DIR/mcp/server.py" >/dev/null
 check "074 AC-5 MCP memory_put writes only the change's file" '[ "$(ls .specclaw/review-memory)" = 001-x.jsonl ] && [ -s .specclaw/review-memory/001-x.jsonl ]'
-check "074 CLI memory compact reports the store and the files it rewrote" '"$SR" memory compact --change 001-x | grep -qx "memory: 1 -> 1 entries; rewrote nothing"'
+check "074 CLI memory compact names the one file it compacted" '"$SR" memory compact --change 001-x | grep -qx "memory 001-x.jsonl: 1 -> 1 entries"'
 cp .specclaw/review-memory/001-x.jsonl "$TMP/repo-before"
 check "074 compact with no change is refused (CLI, MCP, library) and touches no file" '! "$SR" memory compact >/dev/null 2>"$TMP/cerr" && grep -q "needs a change" "$TMP/cerr" && ! grep -q Traceback "$TMP/cerr" && printf "%s\n" "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"memory_compact\",\"arguments\":{}}}" | python3 "$PLUGIN_DIR/mcp/server.py" | grep -q "\"isError\": true" && ! python3 -c "import sys; sys.path.insert(0, sys.argv[1]); import review_memory as m; m.compact(sys.argv[2], sys.argv[2])" "$PLUGIN_DIR/lib" .specclaw/review-memory 2>/dev/null && cmp -s .specclaw/review-memory/001-x.jsonl "$TMP/repo-before"'
 check "074 an unreadable memory file raises in put, mark and compact and is never rewritten" 'python3 - "$PLUGIN_DIR/lib" "$TMP/ur" <<"PY"
