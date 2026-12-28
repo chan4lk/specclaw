@@ -447,13 +447,30 @@ for how in cherry-pick revert; do
   # The other file is in the round's own commits, so only the own-files rule keeps it from counting as a code fix.
   check "fix proof: a test-only round beside code that is not the change's own ($how) runs on the code before the change" 'git log --no-merges --first-parent --name-only --format= "$H1..HEAD" | grep -qx "$other" && [ "$rc" = 0 ] && [ "$(proof 2 status)" = proven ] && [ "$(proof 2 against)" = "$(git merge-base main HEAD)" ]'
 done
-# A fix that puts a file the change wrote back to the base branch's content drops it from the net diff, but
-# the change had touched it at the pre-fix commit, so the fix changed code and runs on the pre-fix commit.
-fpround "$TMP/fpr" "sh {files}"
-git show main:a.py > a.py && mkdir -p tests && echo 'grep -qx "    return a" a.py' > tests/check_fix.sh
-git add -A && git commit -qm "fix back to main"
-out_json '[]'; "$SR" run --change "$CH" --since "$H1" >/dev/null; rc=$?
-check "fix proof: a fix that restores a file to the base branch's content runs on the pre-fix commit" '[ -z "$(git diff main HEAD -- a.py)" ] && [ "$rc" = 0 ] && [ "$(proof 2 status)" = proven ] && [ "$(proof 2 against)" = "$H1" ]'
+# A fix that takes a file the change had touched out of the net diff (back to the base branch's content, or
+# gone) still changed code: the change had touched it at the pre-fix commit, so the proof runs on that commit.
+# Each row ends with $H1 as the pre-fix commit of the round under test ($r) and a test that passes only on HEAD.
+for how in checkout revert deleted earlier; do
+  fpround "$TMP/fpr-$how" "sh {files}"; r=2; gone=a.py
+  case $how in
+    checkout)  # restored from main by checkout
+      git checkout main -- a.py; t='grep -qx "    return a" a.py' ;;
+    revert)  # restored by a revert of the change's own commit
+      git revert --no-edit "$(git log --format=%H --grep='^change$' main..HEAD)" >/dev/null; t='grep -qx "    return a" a.py' ;;
+    deleted)  # a file the change added before the pre-fix commit, deleted by the fix
+      echo 'x = 1' > new.py && git add new.py && git commit -qm "add new.py"
+      out_json "$MAJOR"; "$SR" run --change "$CH" >/dev/null; H1="$(git rev-parse HEAD)"; r=3
+      git rm -q new.py; gone=new.py; t='[ ! -e new.py ]' ;;
+    earlier)  # touched before round 1 and by round 2's proven fix, then restored by round 3's fix
+      mkdir -p tests && echo 'grep -q "a + 2" a.py' > tests/check_fix.sh && fix
+      out_json '[{"severity":"major","rule":"B6","file":"b.py","line":2,"message":"unchecked call","scenario":"s","in_delta":true}]'
+      "$SR" run --change "$CH" --since "$H1" >/dev/null; H1="$(git rev-parse HEAD)"; r=3
+      git checkout main -- a.py; t='grep -qx "    return a" a.py' ;;
+  esac
+  mkdir -p tests && echo "$t" > tests/check_fix.sh && git add -A && git commit -qm "fix ($how)"
+  out_json '[]'; "$SR" run --change "$CH" --since "$H1" >/dev/null; rc=$?
+  check "fix proof: a fix that takes a change's file out of the net diff ($how) runs on the pre-fix commit" '[ -z "$(git diff main HEAD -- "$gone")" ] && { [ "$how" != earlier ] || [ "$(proof 2 status)" = proven ]; } && [ "$rc" = 0 ] && [ "$(proof $r status)" = proven ] && [ "$(proof $r against)" = "$H1" ]'
+done
 # Fail closed: no merge-base means the change's own tests are unknown, so nothing runs and nothing is proven.
 for how in missing unrelated; do
   fpround "$TMP/fpmb-$how" "sh {files}"
