@@ -1,0 +1,1 @@
+{"kind":"handover","at":"2026-12-28T18:26:33Z","task":"T1","next":"await scratchpad after-races.out, after-cases.out, mutations.out; write reports/T1.md; T2 bump to 0.9.26; review loop; verify; PR"}
