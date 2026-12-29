@@ -1,12 +1,13 @@
 {
   "change": "078-atomic-locks",
-  "phase": "build",
+  "phase": "verify",
   "branch": "fix/atomic-locks",
   "size": "bounded",
   "phases": {
     "proposal": {"status":"approved","at":"2026-12-28T21:16:28Z"},
     "spec": {"status":"done","at":"2026-12-28T21:17:33Z"},
     "tasks": {"status":"done","at":"2026-12-28T21:17:50Z"},
-    "build": {"status":"done","at":"2026-12-28T22:54:43Z"}
+    "build": {"status":"done","at":"2026-12-28T22:54:43Z"},
+    "verify": {"status":"passed","at":"2026-12-29T17:54:19Z","verdict":"PASS"}
   }
 }
