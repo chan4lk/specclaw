@@ -1,0 +1,32 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 0,
+  "minor": 0
+ },
+ "escalated": [],
+ "files": [
+  "plugins/specclaw-review/lib/review_core.py"
+ ],
+ "final": false,
+ "findings": [],
+ "head": "46c70f28fd876af539dfebbd9213fd3033a15630",
+ "impact": [
+  "plugins/specclaw-review/bin/specclaw-review",
+  "plugins/specclaw-review/mcp/server.py",
+  "plugins/specclaw-review/tests/run-review-tests.sh"
+ ],
+ "model": "sonnet",
+ "passes": [
+  "review"
+ ],
+ "prompt_chars": 14582,
+ "round": 7,
+ "since": "de7c35c",
+ "status": "clean",
+ "system_chars": 11853,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798459752,
+ "ts_start": 1798459730
+}

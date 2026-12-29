@@ -65,8 +65,8 @@ function Actions$($: EngineInterface, e: Parameters<EngineInterface['ui']['resol
       {rules.kind === 'ok' && rules.data.map(r => (
         <Box key={`rule-${r.fp}`} flexDirection="row">
           <Text>{`  ${r.lesson} (seen ${r.seen}x) `}</Text>
-          <Button key={`approve-${r.fp}`} label="Approve" onPress={() => void act($, () => commands.approve(r.fp))} />
-          <Button key={`reject-${r.fp}`} label="Reject" onPress={() => void act($, () => commands.reject(r.fp))} />
+          <Input key={`approve-${r.fp}`} placeholder="your change, Enter" submitLabel="Approve" onSubmit={c => void act($, () => commands.approve(r.fp, c))} />
+          <Input key={`reject-${r.fp}`} placeholder="your change, Enter" submitLabel="Reject" onSubmit={c => void act($, () => commands.reject(r.fp, c))} />
         </Box>
       ))}
       {rules.kind !== 'ok' && <Text>  See LEARNING above.</Text>}

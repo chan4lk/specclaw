@@ -1,0 +1,64 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 0,
+  "minor": 1
+ },
+ "escalated": [],
+ "files": [
+  ".claude-plugin/marketplace.json",
+  "plugins/specclaw-bf/.claude-plugin/plugin.json",
+  "plugins/specclaw-bf/.codex-plugin/plugin.json",
+  "plugins/specclaw-dash/.claude-plugin/plugin.json",
+  "plugins/specclaw-dash/.codex-plugin/plugin.json",
+  "plugins/specclaw-extras/.claude-plugin/plugin.json",
+  "plugins/specclaw-extras/.codex-plugin/plugin.json",
+  "plugins/specclaw-fleet/.claude-plugin/plugin.json",
+  "plugins/specclaw-fleet/.codex-plugin/plugin.json",
+  "plugins/specclaw-review/.claude-plugin/plugin.json",
+  "plugins/specclaw-review/.codex-plugin/plugin.json",
+  "plugins/specclaw-review/lib/review_core.py",
+  "plugins/specclaw-review/skills/review/SKILL.md",
+  "plugins/specclaw-review/tests/run-review-tests.sh",
+  "plugins/specclaw-sync/.claude-plugin/plugin.json",
+  "plugins/specclaw-sync/.codex-plugin/plugin.json",
+  "plugins/specclaw/.claude-plugin/plugin.json",
+  "plugins/specclaw/.codex-plugin/plugin.json"
+ ],
+ "final": true,
+ "findings": [
+  {
+   "class": "other",
+   "file": "plugins/specclaw-review/skills/review/SKILL.md",
+   "fp": "c834d38ec8cb",
+   "in_delta": true,
+   "line": 33,
+   "message": "The doc and the `fix_proof` docstring say a test counts only if it is in the change's own diff against the merge-base. The code also counts any file the change had touched at the pre-fix commit (`mb_base..base`), even after a fix restores it to the base branch's content. Add that clause to both the SKILL text and the docstring so they match `own`.",
+   "original_severity": "minor",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B4",
+   "scenario": "",
+   "severity": "minor",
+   "unclassified": false
+  }
+ ],
+ "head": "e1dba65bdcb935a40320354ab5d71c35d35badd9",
+ "impact": [
+  "plugins/specclaw-review/bin/specclaw-review",
+  "plugins/specclaw-review/mcp/server.py"
+ ],
+ "model": "opus",
+ "passes": [
+  "review"
+ ],
+ "prompt_chars": 34159,
+ "round": 6,
+ "since": null,
+ "status": "clean",
+ "system_chars": 11888,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798447131,
+ "ts_start": 1798447098
+}

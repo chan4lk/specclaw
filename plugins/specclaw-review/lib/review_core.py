@@ -764,6 +764,9 @@ def _run_tests(cfg, sha, tests, cmd):
 def fix_proof(cfg, base):
     """Do the tests added or changed since `base` fail on the pre-fix code and pass on HEAD? Never a silent pass.
 
+    Only tests in this change's own diff against the merge-base with the base branch count, plus files the
+    change had touched at the pre-fix commit; with no merge-base the proof is not proven.
+
     The pre-fix code is `base`'s when the fix changed code. A test-only fix (a test gap the reviewer found)
     guards code the change wrote before `base`, so its tests run on the code before the change: the
     merge-base with the base branch. The commit they ran on is recorded as `against`.
@@ -781,13 +784,23 @@ def fix_proof(cfg, base):
 
     def is_test(f):
         return f.strip() and not is_skip(cfg, f) and any(glob_match(f, p) for p in pats)
+    # base..HEAD also holds whatever a merge of the base branch brought in; only this change's own files count,
+    # both for the tests and for whether the fix changed code. A file the change had touched at `base` stays
+    # its own after a fix puts it back to the base branch's content.
     try:
+        mb = git(cfg.root, "merge-base", base_ref(cfg), "HEAD").strip()
+        own = set(git(cfg.root, "diff", "--name-only", "--no-renames", f"{mb}..HEAD").splitlines())
+    except ReviewError as e:
+        return no(f"the merge-base with the base branch cannot be computed, so this change's own tests are unknown: {e}")
+    try:
+        mb_base = git(cfg.root, "merge-base", base_ref(cfg), base).strip()
+        own |= set(git(cfg.root, "diff", "--name-only", "--no-renames", f"{mb_base}..{base}").splitlines())
         # The change's own commits, as the review sees them: tests a base-branch merge brought in are not the fix's.
-        changed = changed_files(cfg, base)
+        changed = [f for f in changed_files(cfg, base) if f in own]
         code_fix = any(not is_skip(cfg, f) and not is_test(f) for f in changed)
-        at = base if code_fix else git(cfg.root, "merge-base", base_ref(cfg), "HEAD").strip()
     except ReviewError as e:
         return no(f"the pre-fix commit {base[:10]} cannot be read: {e}")
+    at = base if code_fix else mb
     rec["against"] = at
     rec["tests"] = [f for f in changed if is_test(f) and not _gone(cfg, {"file": f})]
     cmd = str(cfg.get("test_command", "") or "")
@@ -1100,22 +1113,24 @@ def learn_propose(cfg):
     if not cands:
         return f"no recurring lessons (seen {cfg.num('learn_threshold', 3)}+ times) to propose"
     out = [f"{len(cands)} proposed rule(s) for {os.path.relpath(cfg.rules_dir, cfg.root)}/learned.md "
-           "(dry-run; apply with `learn --apply <fp>...` after a human approves):", ""]
+           "(dry-run; apply with `learn --apply <fp>... --change <c>` after a human approves):", ""]
     for e in cands:
         out.append(f"- fp {e['fp']} [{e['severity']} {e.get('rule','')}] seen {e['count']}x in "
                    f"{', '.join(e.get('files', [])[:3])}: {e.get('lesson','')}")
     return "\n".join(out)
 
 
-def learn_reject(cfg, fps):
+def learn_reject(cfg, fps, change):
+    change_dir(cfg, change)   # marks go into this change's memory file: refuse no change or a missing one
     picked = {e["fp"] for e in learn_candidates(cfg)} & set(fps)
     if not picked:
         raise ReviewError("none of the given fingerprints is a current learn candidate")
-    mem.mark(cfg.mem_dir, picked, "rejected", key="learn")
+    mem.mark(cfg.mem_dir, picked, "rejected", key="learn", change=change)
     return f"rejected {len(picked)} proposed rule(s); the lesson(s) stay in review memory"
 
 
-def learn_apply(cfg, fps):
+def learn_apply(cfg, fps, change):
+    change_dir(cfg, change)   # before learned.md is written
     ensure(cfg)
     cands = {e["fp"]: e for e in learn_candidates(cfg)}
     picked = [cands[f] for f in fps if f in cands]
@@ -1130,7 +1145,7 @@ def learn_apply(cfg, fps):
                  f"{', '.join(e.get('files', [])[:3])}): {e.get('lesson','')}\n")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(text)
-    mem.mark(cfg.mem_dir, {e["fp"] for e in picked}, "ruled")
+    mem.mark(cfg.mem_dir, {e["fp"] for e in picked}, "ruled", change=change)
     return f"wrote {len(picked)} rule(s) to {os.path.relpath(path, cfg.root)}"
 
 

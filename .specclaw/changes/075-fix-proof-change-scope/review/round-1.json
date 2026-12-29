@@ -1,0 +1,64 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 1,
+  "minor": 0
+ },
+ "escalated": [],
+ "files": [
+  ".claude-plugin/marketplace.json",
+  "plugins/specclaw-bf/.claude-plugin/plugin.json",
+  "plugins/specclaw-bf/.codex-plugin/plugin.json",
+  "plugins/specclaw-dash/.claude-plugin/plugin.json",
+  "plugins/specclaw-dash/.codex-plugin/plugin.json",
+  "plugins/specclaw-extras/.claude-plugin/plugin.json",
+  "plugins/specclaw-extras/.codex-plugin/plugin.json",
+  "plugins/specclaw-fleet/.claude-plugin/plugin.json",
+  "plugins/specclaw-fleet/.codex-plugin/plugin.json",
+  "plugins/specclaw-review/.claude-plugin/plugin.json",
+  "plugins/specclaw-review/.codex-plugin/plugin.json",
+  "plugins/specclaw-review/lib/review_core.py",
+  "plugins/specclaw-review/skills/review/SKILL.md",
+  "plugins/specclaw-review/tests/run-review-tests.sh",
+  "plugins/specclaw-sync/.claude-plugin/plugin.json",
+  "plugins/specclaw-sync/.codex-plugin/plugin.json",
+  "plugins/specclaw/.claude-plugin/plugin.json",
+  "plugins/specclaw/.codex-plugin/plugin.json"
+ ],
+ "final": false,
+ "findings": [
+  {
+   "class": "other",
+   "file": "plugins/specclaw-review/lib/review_core.py",
+   "fp": "c709cb2eebae",
+   "in_delta": true,
+   "line": 793,
+   "message": "The fix scopes `rec[\"tests\"]` to the change's own diff but leaves `code_fix` unscoped. `code_fix` is still computed from `changed_files(cfg, base)`, which covers `base..HEAD` and so includes code a base-branch merge brought in. Compute `code_fix` over the files in `own` (the merge-base..HEAD diff), as is done for the tests.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B1",
+   "scenario": "A reviewer finds a test gap and the fix round only adds a test. Before that round, the branch merged main, and main's merge brought in changes to a non-test source file, e.g. `src/x.py`. `changed_files(cfg, base)` returns `src/x.py`, so `code_fix` is True and `at = base`. The new test runs against `base`, which already holds the change's code, so it passes. The result is `not_proven` ('did not fail on the pre-fix code'), but a test-only fix should have run on the merge-base, where it would fail. Wrong verdict, and it carries a major.",
+   "severity": "major",
+   "unclassified": false
+  }
+ ],
+ "head": "a43d20e9d042424f9adcb0f73342a46b5a245dbd",
+ "impact": [
+  "plugins/specclaw-review/bin/specclaw-review",
+  "plugins/specclaw-review/mcp/server.py"
+ ],
+ "model": "sonnet",
+ "passes": [
+  "review"
+ ],
+ "prompt_chars": 29962,
+ "round": 1,
+ "since": null,
+ "status": "open",
+ "system_chars": 11888,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798436277,
+ "ts_start": 1798436102
+}

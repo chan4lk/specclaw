@@ -1,0 +1,54 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 1,
+  "minor": 0
+ },
+ "escalated": [],
+ "files": [
+  "plugins/specclaw-review/tests/run-review-tests.sh"
+ ],
+ "final": false,
+ "findings": [
+  {
+   "class": "other",
+   "file": "plugins/specclaw-review/tests/run-review-tests.sh",
+   "fp": "dcf38d7415ee",
+   "in_delta": true,
+   "line": 464,
+   "message": "The `earlier` row does not test what the previous round asked for, which is a file touched in an earlier round and not only in the commit at base. Its `a.py` is already modified by the change's own commit, because `fpround` writes it there. So a mutation that builds `own` from only the change's original commits, instead of `diff mb_base..base`, still passes all four rows. Add a file that is first touched by a proven earlier-round fix and not by the change's initial commit, then restore it from main in the next round. Assert `against == $H1` for that file too.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B2",
+   "scenario": "Change commit modifies `a.py`. Round 2's proven fix modifies `b.py`, which the change never touched. Round 3's fix runs `git checkout main -- b.py`. If `own` is computed only from the change's first commits, `b.py` is missing from `own`, and the proof runs against the merge-base instead of `$H1`. All four rows still pass, because `a.py` is in the change's own commit in every one of them.",
+   "severity": "major",
+   "unclassified": false
+  }
+ ],
+ "fix_proof": {
+  "against": "34e82a8a813b125abf1220603bd3c52a95646d3a",
+  "base": "8f5c34cdcd1f02a5aaa4bd4e202aa087c569588c",
+  "mode": "block",
+  "reason": "1 test file(s) fail on 34e82a8a81, the code before the change (a test-only fix) and pass on HEAD",
+  "status": "proven",
+  "tests": [
+   "plugins/specclaw-review/tests/run-review-tests.sh"
+  ]
+ },
+ "head": "a0488d1af7244bcc5503ab41057b817d868f94d0",
+ "impact": [],
+ "model": "sonnet",
+ "passes": [
+  "review"
+ ],
+ "prompt_chars": 17333,
+ "round": 5,
+ "since": "330c2ac",
+ "status": "open",
+ "system_chars": 11874,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798445913,
+ "ts_start": 1798445565
+}

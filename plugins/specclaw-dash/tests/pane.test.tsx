@@ -286,9 +286,9 @@ test('R063 AC-4 a Bash call the permission rules refuse puts the exact command i
   shell(on, () => ({ deny: 'no rule allows it' }))
   await $.command.run({ command: 'dash', args: '' })
   const ui = await $.ui.mount(PANE)
-  await ui.press({ key: `approve-${FP}` })
-  expect(filled).toEqual([`specclaw-review learn --apply ${FP}`])
-  expect((await ui.find({ type: 'Text', text: /^ {2}last:/ }))?.text).toBe(`  last: specclaw-review learn --apply ${FP} · sent to the prompt`)
+  await ui.input({ key: `approve-${FP}`, text: '074-a' })
+  expect(filled).toEqual([`specclaw-review learn --apply ${FP} --change 074-a`])
+  expect((await ui.find({ type: 'Text', text: /^ {2}last:/ }))?.text).toBe(`  last: specclaw-review learn --apply ${FP} --change 074-a · sent to the prompt`)
   await ui.unmount()
 })
 
@@ -300,15 +300,15 @@ test('R063 AC-5 approve, reject, caps and undo each run their command; the pane 
   const ran = shell(on, c => ({ stdout: `${c.startsWith('specclaw-budget roles') ? CAPS : c.endsWith('--dismissed') ? 'fleet' : 'ok'}\n__dash_exit=0\n` }))
   await $.command.run({ command: 'dash', args: '' })
   const ui = await $.ui.mount(PANE)
-  await ui.press({ key: `approve-${FP}` })
-  await ui.press({ key: 'reject-99aa88bb77cc' })
+  await ui.input({ key: `approve-${FP}`, text: '074-a' })
+  await ui.input({ key: 'reject-99aa88bb77cc', text: '074-a' })
   await ui.press({ key: 'show-caps' })
   expect((await ui.find({ type: 'Text', text: /^ {2}coding/ }))?.text).toContain('120000 (40000–400000, default 120000, default)')
   await ui.input({ key: 'cap-coding', text: '90000' })
   await ui.press({ key: 'show-dismissed' })
   await ui.press({ key: 'undo-fleet' })
   expect(ran).toEqual([
-    `specclaw-review learn --apply ${FP}`, 'specclaw-review learn --reject 99aa88bb77cc',
+    `specclaw-review learn --apply ${FP} --change 074-a`, 'specclaw-review learn --reject 99aa88bb77cc --change 074-a',
     "specclaw-budget roles --json '/x/.specclaw'", "specclaw-budget set '/x/.specclaw' coding 90000", "specclaw-budget roles --json '/x/.specclaw'",
     "specclaw-suggest '/x/.specclaw' --dismissed", "specclaw-suggest '/x/.specclaw' --undismiss fleet", "specclaw-suggest '/x/.specclaw' --dismissed",
   ])
