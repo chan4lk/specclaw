@@ -52,8 +52,17 @@ hang.
   racer waits for. None runs in the background, so none outlives the racer by more than its own short
   run. A child that hangs would hang the racer's `wait` the same way, with or without the arrival lock.
 
-## B12: the decline of the arrival-wait timeout, owner accepted 2026-12-29
+## B12: fixed at its root cause (2026-12-29), not declined
 
-The owner accepted the decline of B12 on 2026-12-29, under the standing rule: no timeouts and no raised
-caps, fixes go to the root cause. If a later round or the final pass raises B12 again, it is this decided
-item, not a new major.
+The owner first accepted the decline of the timeout on 2026-12-29; the coordinator then asked for the
+root cause to be fixed instead, with a test, and no timeout and no waiver. Round 7 carried B12 open.
+
+- Root cause: fd 8, the arrival lock, was inherited by every command the racer ran, so a child left
+  running after its racer died kept the lock held and the harness's arrival wait could not end.
+- Fix, in both suites: `racer7` runs the acquirer with `8>&-`, so only the racer's subshell holds fd 8.
+  The shim no longer unlocks an inherited fd 8; it sends its racer USR1 inside the window, and the
+  racer's trap closes fd 8. The lock now lives exactly as long as the racer, or until it arrives.
+- Test: the leaked-child rows. Each racer's acquirer leaves a `sleep` running and exits before the
+  claim; once the racers are gone, every arrival file must take `LOCK_SH|LOCK_NB` at once (a state
+  check, not a wait). The control row derives `racer7_inherit` from `racer7` with the `8>&-` removed
+  and must see all 8 held.

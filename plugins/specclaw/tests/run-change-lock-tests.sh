@@ -268,11 +268,16 @@ echo
 # more than one in every round: the controls, which show the harness sees a
 # double claim on each clear-then-claim path. In a control every racer reaches
 # the claim, so the gate opens only once all 8 have: each racer holds a flock(2)
-# on its own arrival file from before it starts, the shim drops it inside the
-# window (after the exists check, before the gate), and the harness takes each
-# file in turn. A racer that exits first (it died, or it was refused) drops it
-# by exiting; no wait has a timeout. A gate or arrival flock the harness could
-# not take fails the round as not raced.
+# on its own arrival file from before it starts, and the harness takes each file
+# in turn. The racer's subshell alone holds it: every command the racer runs gets
+# `8>&-`, so no child inherits it. Inside the window (after the exists check,
+# before the gate) the shim sends the racer USR1 and the racer closes it. A racer
+# that exits first (it died, or it was refused) drops it by exiting, whatever
+# children it left behind; no wait has a timeout. A gate or arrival flock the
+# harness could not take fails the round as not raced. The leaked-child rows show
+# it: a racer that leaves a child running past its exit, and the arrival file must
+# be free the moment the racer is gone; with the fd inherited (the control) it is
+# held.
 # The racers run with a `mkdir` shim that behaves as uutils coreutils 0.10.0
 # does (exists check, then mkdir(2), EEXIST on a directory counts as success),
 # with the flock(2) start gate between the check and mkdir(2). Every racer that
@@ -295,11 +300,25 @@ cat > "$WORK/c7/shim/mkdir" <<'EOF'
 [[ "$1" == -p ]] && exec "$REAL_MKDIR" "$@"
 : > "$RACER"
 [[ -e "$1" ]] && { echo "mkdir: cannot create directory '$1': File exists" >&2; exit 1; }
-[[ -z "${ARRIVE:-}" ]] || perl -MFcntl=:flock -e 'open(my $f, ">&=", 8) or exit 1; flock($f, LOCK_UN) or exit 1' || exit 1
+[[ -z "${ARRIVE:-}" ]] || kill -USR1 "$ARRIVE" || exit 1
 perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; flock($f, LOCK_SH) or exit 1' "$GATE7" || exit 1
 "$REAL_MKDIR" "$1" 2>/dev/null || [[ -d "$1" ]]
 EOF
 chmod +x "$WORK/c7/shim/mkdir"
+# reap7 <pid>: wait for a child; the shim's USR1 ends a wait early (status > 128), so wait again while it lives
+reap7() { local st=129; while (( st > 128 )) && kill -0 "$1" 2>/dev/null; do wait "$1"; st=$?; done; }
+# racer7 <i> <script> <flags> [arrive]: one acquirer in the background. Its subshell alone holds fd 8,
+# the arrival lock: the acquirer runs with 8>&-, and the shim's USR1 closes it here.
+racer7() {
+  ( exec 7<&-
+    trap 'exec 8>&-' USR1
+    me=$BASHPID
+    # shellcheck disable=SC2086  # $3 is empty or one flag
+    { ARRIVE="${4:+$me}" RACER="$WORK/c7/a.$1" GATE7="$GATE7" REAL_MKDIR="$REAL_MKDIR" PATH="$WORK/c7/shim:$PATH" \
+        "$2" "$S7" acquire c7 --phase build $3 >/dev/null 2>&1
+      echo "$?" > "$WORK/c7/r.$1"; } 8>&- &
+    reap7 "$!" ) &
+}
 REAL_MKDIR="$(command -v mkdir)"
 NOGUARD="$WORK/c7/specclaw-change-lock-noguard"
 perl -pe 's/^claim_guard\(\) \{$/claim_guard() { return 0; }\nclaim_guard_removed() {/' "$LOCK" > "$NOGUARD"
@@ -334,11 +353,7 @@ for row in "none||$LOCK|1" "degenerate||$LOCK|1" "stale|--force|$LOCK|1" \
         exec 8>"$WORK/c7/b.$i"
         perl -MFcntl=:flock -e 'open(my $f, ">&=", 8) or exit 1; flock($f, LOCK_EX) or exit 1' || gate=0
       fi
-      ( exec 7<&-
-        # shellcheck disable=SC2086  # $flags is empty or one flag
-        ARRIVE="$arrive" RACER="$WORK/c7/a.$i" GATE7="$GATE7" REAL_MKDIR="$REAL_MKDIR" PATH="$WORK/c7/shim:$PATH" \
-          "$script" "$S7" acquire c7 --phase build $flags >/dev/null 2>&1
-        echo "$?" > "$WORK/c7/r.$i" ) &
+      racer7 "$i" "$script" "$flags" "$arrive"
       pids7+=("$!")
       [[ -z "$arrive" ]] || exec 8>&-  # the racer's copy holds the arrival lock now
     done
@@ -367,6 +382,41 @@ for row in "none||$LOCK|1" "degenerate||$LOCK|1" "stale|--force|$LOCK|1" \
   fi
 done
 rm -rf "$L7"
+# Leaked-child rows: each racer's acquirer starts a child that outlives it and exits before the claim.
+# Once the racers are gone, each arrival file must take a non-blocking lock at once (a state check, not
+# a wait). The control is racer7 with the 8>&- taken out: the child inherits the lock and holds it.
+cat > "$WORK/c7/leaker" <<'EOF'
+#!/usr/bin/env bash
+sleep 600 &
+echo "$!" > "$RACER.leak"
+exit 3
+EOF
+chmod +x "$WORK/c7/leaker"
+eval "$(declare -f racer7 | perl -pe 's/^racer7 /racer7_inherit /; s/\} 8>&- &/} &/')"
+declare -f racer7_inherit | grep -q '8>&- &' && fail "7 fd-inherited racer was not built"
+for row in "racer7|0|leaked child" "racer7_inherit|8|leaked child, fd 8 inherited"; do
+  IFS='|' read -r fn want label <<< "$row"
+  rm -rf "$WORK"/c7/a* "$WORK"/c7/b.* "$WORK"/c7/r.*
+  pids7=()
+  for (( i = 1; i <= 8; i++ )); do
+    exec 8>"$WORK/c7/b.$i"
+    perl -MFcntl=:flock -e 'open(my $f, ">&=", 8) or exit 1; flock($f, LOCK_EX) or exit 1' || fail "7 [$label] arrival lock $i not taken"
+    "$fn" "$i" "$WORK/c7/leaker" "" 1
+    pids7+=("$!")
+    exec 8>&-
+  done
+  wait "${pids7[@]}"
+  held=0
+  for (( i = 1; i <= 8; i++ )); do
+    perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 2; flock($f, LOCK_SH | LOCK_NB) or exit 1' "$WORK/c7/b.$i"
+    case $? in 0) ;; 1) held=$((held + 1)) ;; *) fail "7 [$label] arrival file $i not opened" ;; esac
+  done
+  leaked=$(cat "$WORK"/c7/a.*.leak 2>/dev/null | wc -l); leaked=$((leaked))
+  # shellcheck disable=SC2046  # one pid per file
+  kill $(cat "$WORK"/c7/a.*.leak 2>/dev/null) 2>/dev/null
+  assert_eq "7 [$label] arrival locks held after the racers exited (8 children left running)" "$want/8" "$held/$leaked"
+done
+rm -rf "$WORK"/c7/a* "$WORK"/c7/b.* "$WORK"/c7/r.*
 echo
 
 # ─────────────────────────────────────────────────────────────────────────────
