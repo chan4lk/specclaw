@@ -1,0 +1,13 @@
+{
+  "change": "076-gate-baseline",
+  "phase": "verify",
+  "branch": "",
+  "size": "architectural",
+  "phases": {
+    "proposal": {"status":"approved","at":"2026-12-28T11:42:52Z"},
+    "spec": {"status":"done","at":"2026-12-28T11:54:04Z"},
+    "design": {"status":"done","at":"2026-12-28T11:54:11Z"},
+    "tasks": {"status":"done","at":"2026-12-28T11:54:16Z"},
+    "verify": {"status":"passed","at":"2026-12-28T17:13:05Z","verdict":"PASS"}
+  }
+}
