@@ -15,9 +15,10 @@
 #                                                      <sha> (the clean-loop PR status gate); prints the round file
 #                                                      (--pr-line, --check-head: accepted for CI snippets; same output)
 #   specclaw-review memory query --files <f>... [--budget N] [--k N]
-#   specclaw-review memory compact
-#   specclaw-review learn [--apply <fp>...] [--import <file>... [--apply]]
-#   specclaw-review learn --reject <fp>...            never propose these lessons as rules again
+#   specclaw-review memory compact --change <c>        cap the whole store; writes only <c>'s file (refused when it has none)
+#   specclaw-review learn [--apply <fp>... --change <c>] [--import <file>... [--apply]]
+#   specclaw-review learn --reject <fp>... --change <c>  never propose these lessons as rules again
+#                                                      (--change: the change whose memory file records the mark)
 #   specclaw-review stats
 #   specclaw-review discover [--json]                  read-only scan: governance files, suggested config
 #   specclaw-review init                               lazy dirs + .claude/rules guard file
@@ -60,10 +61,12 @@ def main(argv):
     m.add_argument("--files", nargs="*", default=[])
     m.add_argument("--budget", type=int)
     m.add_argument("--k", type=int)
+    m.add_argument("--change", default="")
     learn = sub.add_parser("learn")
     learn.add_argument("--apply", nargs="*")
     learn.add_argument("--reject", nargs="+")
     learn.add_argument("--import", dest="imports", nargs="+")
+    learn.add_argument("--change", default="")
     sub.add_parser("stats")
     dsc = sub.add_parser("discover")
     dsc.add_argument("--json", action="store_true")
@@ -120,15 +123,19 @@ def main(argv):
                 print(mem.query(cfg.mem_dir, a.files, a.budget or cfg.num("memory_budget", 1500),
                                 a.k or cfg.num("memory_k", 10)))
             else:
-                res = mem.compact(cfg.mem_dir, cfg.root, cfg.num("decay_days", 180), cfg.num("max_entries", 2000))
-                print(f"memory: {res['before']} -> {res['after']} entries")
+                try:
+                    res = mem.compact(cfg.mem_dir, cfg.root, cfg.num("decay_days", 180), cfg.num("max_entries", 2000),
+                                      a.change)
+                except ValueError as e:
+                    raise rc.ReviewError(str(e))
+                print(f"memory {res['file']}: {res['before']} -> {res['after']} entries")
         elif a.cmd == "learn":
             if a.reject:
-                print(rc.learn_reject(cfg, a.reject))
+                print(rc.learn_reject(cfg, a.reject, a.change))
             elif a.imports:
                 print(rc.learn_import(cfg, a.imports, apply=a.apply is not None))
             elif a.apply:
-                print(rc.learn_apply(cfg, a.apply))
+                print(rc.learn_apply(cfg, a.apply, a.change))
             else:
                 print(rc.learn_propose(cfg))
         elif a.cmd == "stats":

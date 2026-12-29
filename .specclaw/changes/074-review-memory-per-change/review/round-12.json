@@ -1,0 +1,95 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 1,
+  "minor": 1
+ },
+ "escalated": [
+  "ef49900f06e1"
+ ],
+ "files": [
+  "plugins/specclaw-review/bin/specclaw-review",
+  "plugins/specclaw-review/lib/review_memory.py",
+  "plugins/specclaw-review/mcp/server.py",
+  "plugins/specclaw-review/tests/run-review-tests.sh"
+ ],
+ "final": false,
+ "findings": [
+  {
+   "class": "other",
+   "file": "plugins/specclaw-review/lib/review_memory.py",
+   "fp": "ef49900f06e1",
+   "in_delta": true,
+   "line": 205,
+   "message": "Store-wide compact rewrites every change's file and the legacy files. That undoes the per-change split, whose stated purpose (module docstring) is that parallel branches never edit the same file. The docstring still says 'Every write names a change and touches only its file', which compact now breaks. Fix: have compact write only the named change's file, recording drops as tombstone marks that load()/_combine honour. Or state in the docstring and docs that compact edits other changes' files and must be run on the trunk only.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B1",
+   "scenario": "Branch A adds a count for fp 'r' to 003-c.jsonl through memory_put. Branch B runs `memory compact --change 001-b`, drops retired 'r' and rewrites 002-b.jsonl, 003-c.jsonl and findings.jsonl. Merging A and B gives a git conflict in 003-c.jsonl, or a silent merge that brings 'r' back or loses A's count. Before this change, compact on 001-b touched only 001-b.jsonl.",
+   "severity": "major",
+   "unclassified": false
+  },
+  {
+   "class": "data-loss",
+   "file": "plugins/specclaw-review/lib/review_memory.py",
+   "fp": "22731388b29a",
+   "in_delta": true,
+   "line": 212,
+   "message": "The rollback loop is not itself guarded. If restoring a file raises OSError, that error replaces the original one, the remaining files are not restored, and the store is left half pruned. A failed _write also leaves a stray .tmp file. The 'fail closed' claim in the docstring covers only a single failure. Fix: restore each file inside its own try, collect the failures and report them, and remove the .tmp file on error.",
+   "original_severity": "minor",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B12",
+   "scenario": "The disk fills up while the 2nd file is written. Restoring the 1st file then also fails. compact raises the restore error, the 1st file stays pruned, the 3rd file is untouched, and the store is inconsistent.",
+   "severity": "minor",
+   "unclassified": false
+  }
+ ],
+ "fix_proof": {
+  "against": "08398b91fe9157828a704ea5d7048e35e440f06e",
+  "base": "08398b91fe9157828a704ea5d7048e35e440f06e",
+  "mode": "block",
+  "reason": "1 test file(s) fail on the pre-fix commit 08398b91fe and pass on HEAD",
+  "status": "proven",
+  "tests": [
+   "plugins/specclaw-review/tests/run-review-tests.sh"
+  ]
+ },
+ "head": "ae259425209db150532d124a57dd614a2829dcfa",
+ "impact": [
+  ".github/workflows/ci.yml",
+  ".github/workflows/fleet-image.yml",
+  "plugins/specclaw-bf/bin/specclaw-bf-domain-collect",
+  "plugins/specclaw-bf/tests/run-narration-gate-tests.sh",
+  "plugins/specclaw-bf/tests/run-prototype-byte-identity-tests.sh",
+  "plugins/specclaw-bf/tests/run-quality-tests.sh",
+  "plugins/specclaw-dash/hooks/core/scan.ts",
+  "plugins/specclaw-dash/tests/loops.spec.ts",
+  "plugins/specclaw-dash/tests/pane.test.tsx",
+  "plugins/specclaw-dash/tests/scan.spec.ts",
+  "plugins/specclaw-dash/tests/view.spec.ts",
+  "plugins/specclaw-fleet/lib/dispatch.sh",
+  "plugins/specclaw-fleet/lib/feature-run.sh",
+  "plugins/specclaw-fleet/lib/trigger.sh",
+  "plugins/specclaw-fleet/pipelines/dispatch-hosted.yml",
+  "plugins/specclaw-fleet/pipelines/dispatch.yml",
+  "plugins/specclaw-fleet/tests/cases/ac10_pipeline_refs.sh",
+  "plugins/specclaw-fleet/tests/cases/ac10_pipeline_script.sh",
+  "plugins/specclaw-fleet/tests/cases/ac11_config.sh",
+  "plugins/specclaw-fleet/tests/cases/ac15_delivery.sh"
+ ],
+ "model": "sonnet",
+ "passes": [
+  "review"
+ ],
+ "prompt_chars": 33642,
+ "round": 12,
+ "since": "0b86bc1",
+ "status": "escalate",
+ "system_chars": 11871,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798469732,
+ "ts_start": 1798469274
+}

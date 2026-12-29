@@ -39,3 +39,4 @@ Always applies. Listed presets add to it; `preset_overrides` in `config.yaml` ma
 ## Checks
 - `specclaw-preset-check .` enforces the line limit, the comment rule and any preset structure rule.
 - `specclaw-quality-scan . --gate` enforces the duplication and complexity thresholds.
+- Violations older than the project: `specclaw-preset-check . --write-baseline && specclaw-quality-scan . --write-baseline` records them in `.specclaw/gate-baseline.json`; commit it. Then only new violations fail; `stale` entries were fixed.

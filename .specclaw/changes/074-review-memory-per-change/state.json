@@ -1,0 +1,12 @@
+{
+  "change": "074-review-memory-per-change",
+  "phase": "verify",
+  "branch": "",
+  "size": "bounded",
+  "phases": {
+    "proposal": {"status":"approved","at":"2026-12-27T17:06:34Z"},
+    "spec": {"status":"done","at":"2026-12-27T17:33:54Z"},
+    "tasks": {"status":"done","at":"2026-12-27T17:34:50Z"},
+    "verify": {"status":"passed","at":"2026-12-28T16:11:25Z","verdict":"PASS"}
+  }
+}

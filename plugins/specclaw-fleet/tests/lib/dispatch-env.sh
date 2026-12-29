@@ -20,7 +20,11 @@ reset_env() {
 
 stub_cluster() {
   stub_az
-  stub specclaw-azdo-issue '
+  # One request at a time, as the real API applies each operation atomically: `mkdir` is not an
+  # atomic test-and-set everywhere (uutils coreutils lets two racing creates both succeed).
+  # flock(2) via python3 (no flock(1) on macOS); held on fd 9 until the stub exits.
+  local api_lock='exec 9>>"$CALLS.lock" && python3 -c "import fcntl; fcntl.flock(9, fcntl.LOCK_EX)" || exit 1'
+  stub specclaw-azdo-issue "$api_lock"'
 case "$1" in
   show) echo "$WI_JSON" ;;
   updates) [[ "$WI_UPDATES" == FAIL ]] && exit 1; echo "$WI_UPDATES" ;;
@@ -30,7 +34,7 @@ case "$1" in
   untag) [[ -n "${UNTAG_FAIL:-}" ]] && exit 1; [[ "$4" == fleet:dispatched ]] && rm -rf "$CLAIMS/wi-$3" ;;
 esac
 exit 0'
-  stub kubectl '
+  stub kubectl "$api_lock"'
 if [[ "$1" == --context ]]; then echo "$2" >> "$KCTX"; shift 2; else echo none >> "$KCTX"; fi
 echo "${KUBECONFIG-unset}" >> "$KCTX.cfg"
 name=""; prev=""; for arg in "$@"; do [[ "$prev" == job ]] && name="$arg"; prev="$arg"; done
