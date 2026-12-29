@@ -66,3 +66,23 @@ root cause to be fixed instead, with a test, and no timeout and no waiver. Round
   claim; once the racers are gone, every arrival file must take `LOCK_SH|LOCK_NB` at once (a state
   check, not a wait). The control row derives `racer7_inherit` from `racer7` with the `8>&-` removed
   and must see all 8 held.
+
+## Round 8, B12 bounded-wait half: a deadline on the arrival flock (declined, owner decision 2026-12-29)
+
+The fd-leak half is fixed (above) and round 8 accepted its proof. The reviewer still asks for a deadline
+on the harness's arrival flock. Declined by owner decision 2026-12-29, no timeout:
+- A racer that stays alive and never arrives hangs the suite's existing `wait "${pids7[@]}"` in exactly
+  the same way. That hang is already bounded by the outer runner (the CI job or the tool's timeout), so
+  a second, arbitrary per-wait deadline adds nothing.
+- A deadline would break the project's no-timeouts rule. The rule is now a repo review rule:
+  `.specclaw/review/rules/no-timeouts.md` (R4): tests and scripts add no timeouts or deadlines to make a
+  wait finish; a finding whose only fix is a new timeout is declined; fix the cause instead.
+
+## Round 8, B2: more leaked-process rows (taken)
+
+Both suites now run four leaked-process rows, each with its fd-inherited control (`racer7_inherit`, the
+`8>&-` removed): a child, a grandchild, a child left after the racer was SIGKILLed, and a child left
+after the racer arrived (the shim's USR1). On the fix every row sees 0/8 arrival locks held once the
+racers are gone and every control 8/8. With the old harness put back (acquirer inherits fd 8, shim
+`LOCK_UN`), the child, grandchild and SIGKILLed rows go red (8/8 held) in both suites. The arrived
+control reads 0/8 there because the old shim's `LOCK_UN` dropped the lock for every holder.

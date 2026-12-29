@@ -367,20 +367,28 @@ race7() {
 }
 race7 "$LOCK" guarded 1
 race7 "$noguard7" claim_guard-removed 2+ arrive
-# Leaked-child rows: each racer's acquirer starts a child that outlives it and exits before the claim.
-# Once the racers are gone, each arrival file must take a non-blocking lock at once (a state check, not
-# a wait). The control is racer7 with the 8>&- taken out: the child inherits the lock and holds it.
-printf '%s\n' 'sleep 600 &' 'echo "$!" > "$RACER.leak"' 'exit 3' > "$WORK/race/leaker"
+# Leaked-child rows: each racer's acquirer leaves a process running past the racer's end: a child, a
+# grandchild, a child left after the racer was SIGKILLed, and a child left after the racer arrived (the
+# shim's USR1). Once the racers are gone, each arrival file must take a non-blocking lock at once (a state
+# check, not a wait). The control is racer7 with the 8>&- taken out: the leaked process holds the lock.
+leak7='sleep 600 & echo "$!" > "$RACER.leak"'
+for mode in "child|$leak7" "grandchild|bash -c '$leak7'" "racer SIGKILLed|$leak7; kill -KILL \"\$ARRIVE\"" \
+            "racer arrived|$leak7; mkdir \"\$RACER.dir\""; do
+  printf '%s\nexit 3\n' "${mode#*|}" > "$WORK/race/leaker-${mode%%|*}"
+done
 eval "$(declare -f racer7 | perl -pe 's/^racer7 /racer7_inherit /; s/\) 8>&- &/) &/')"
 declare -f racer7_inherit | grep -q '8>&- &' && fail "078 fd-inherited racer was not built"
-for row in "racer7|0|leaked child" "racer7_inherit|8|leaked child, fd 8 inherited"; do
-  IFS='|' read -r fn want label <<< "$row"
+for row in "racer7|0|child" "racer7|0|grandchild" "racer7|0|racer SIGKILLed" "racer7|0|racer arrived" \
+           "racer7_inherit|8|child" "racer7_inherit|8|grandchild" "racer7_inherit|8|racer SIGKILLed" \
+           "racer7_inherit|8|racer arrived"; do
+  IFS='|' read -r fn want mode <<< "$row"
+  label="leaked $mode${fn#racer7}"; label="${label/_inherit/, fd 8 inherited}"
   rm -rf "$WORK"/race/leak*.*
   pids7=()
   for (( i = 1; i <= 8; i++ )); do
     exec 8>"$WORK/race/leakb.$i"
     perl -MFcntl=:flock -e 'open(my $f, ">&=", 8) or exit 1; flock($f, LOCK_EX) or exit 1' || fail "078 [$label] arrival lock $i not taken"
-    "$fn" "$WORK/race/leaker" "$WORK/race/leakpool" "$WORK/race/leakr.$i" "$WORK/race/leaka.$i" arrive
+    "$fn" "$WORK/race/leaker-$mode" "$WORK/race/leakpool" "$WORK/race/leakr.$i" "$WORK/race/leaka.$i" arrive
     pids7+=("$!")
     exec 8>&-
   done
