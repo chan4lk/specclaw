@@ -13,8 +13,9 @@
 #        after a recorded build failure
 #   AC6  specclaw-pr / specclaw-azdo-pr refuse when locked, and release via
 #        their EXIT trap on a `die` path
-#   078  racing acquirers: exactly one holder per round, from no lock, a
-#        degenerate lock and a stale lock (--force)
+#   078  racing acquirers: exactly one holder per round from no lock, a
+#        degenerate lock and a stale lock (--force); none from a stale lock
+#        without --force and a dead-pid lock; more than one without the guard
 #
 # Plain bash + coreutils, plus perl for the race start gate. Run from anywhere:
 #   bash plugins/specclaw/tests/run-change-lock-tests.sh
@@ -257,19 +258,26 @@ done
 echo
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Case 7 (078) — racing acquirers: exactly one holder, from each starting state
-# of the lock: none, degenerate (`.lock` without `meta.json`), and stale (an
-# expired `meta.json`, raced with --force). 8 acquirers per round, 10 rounds per
-# state. Each starting state reaches a different clear-then-claim path.
+# Case 7 (078) — racing acquirers, 8 per round, 10 rounds per row. A row is a
+# starting state of the lock, the acquire flags, the script, and how many must
+# end holding it: none, degenerate (`.lock` without `meta.json`) and stale with
+# --force reach different clear-then-claim paths and must end with exactly one
+# holder. A stale lock without --force and a lock with a dead pid but a fresh
+# timestamp (pid is diagnostic only) must end with none. The last row runs the
+# script with claim_guard removed and must end with more than one, so the
+# harness proves it can see a double claim.
 # The racers run with a `mkdir` shim that behaves as uutils coreutils 0.10.0
 # does (exists check, then mkdir(2), EEXIST on a directory counts as success),
 # with the flock(2) start gate between the check and mkdir(2). Every racer that
-# reaches the claim before the gate opens is then inside that window together,
-# so a claim without the guard grants the lock to several of them. An atomic
-# mkdir does not save it either: `meta.json` is written after `mkdir .lock`, and
-# a racer that sees `.lock` without it clears it as degenerate and claims it.
+# reaches the claim before the gate opens is then inside that window together.
+# The shim marks each racer that attempts a claim, and every round must show 8:
+# a racer that never reached the claim fails the round. No wait for "all 8 at
+# the gate": with the guard only the winner reaches the gate (the rest wait on
+# the guard), so that wait could only end in a timeout. An atomic mkdir would
+# not save an unguarded lock either: `meta.json` is written after `mkdir .lock`,
+# and a racer that sees `.lock` without it clears it as degenerate and claims it.
 # ─────────────────────────────────────────────────────────────────────────────
-echo "--- Case 7: racing acquirers, exactly one holder ---"
+echo "--- Case 7: racing acquirers ---"
 S7="$WORK/c7/.specclaw"
 mkdir -p "$S7/changes/c7" "$WORK/c7/shim"
 GATE7="$WORK/c7/gate"
@@ -277,23 +285,34 @@ GATE7="$WORK/c7/gate"
 cat > "$WORK/c7/shim/mkdir" <<'EOF'
 #!/usr/bin/env bash
 [[ "$1" == -p ]] && exec "$REAL_MKDIR" "$@"
+: > "$RACER"
 [[ -e "$1" ]] && { echo "mkdir: cannot create directory '$1': File exists" >&2; exit 1; }
-perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; flock($f, LOCK_SH)' "$GATE7"
+perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; flock($f, LOCK_SH) or exit 1' "$GATE7" || exit 1
 "$REAL_MKDIR" "$1" 2>/dev/null || [[ -d "$1" ]]
 EOF
 chmod +x "$WORK/c7/shim/mkdir"
 REAL_MKDIR="$(command -v mkdir)"
+NOGUARD="$WORK/c7/specclaw-change-lock-noguard"
+perl -pe 's/^claim_guard\(\) \{$/claim_guard() { return 0; }\nclaim_guard_removed() {/' "$LOCK" > "$NOGUARD"
+chmod +x "$NOGUARD"
+grep -q '^claim_guard() { return 0; }$' "$NOGUARD" || fail "7 guard-removed script was not built"
 L7="$S7/changes/c7/.lock"
-# row: <name>|<acquire flags>
-for row in "none|" "degenerate|" "stale|--force"; do
-  name="${row%%|*}"; flags="${row#*|}"
+true & dead7=$!; wait "$dead7"
+# row: <state>|<acquire flags>|<script>|<holders: 0, 1 or 2+>
+for row in "none||$LOCK|1" "degenerate||$LOCK|1" "stale|--force|$LOCK|1" \
+           "stale||$LOCK|0" "dead-pid||$LOCK|0" "none||$NOGUARD|2+"; do
+  IFS='|' read -r state flags script want <<< "$row"
+  label="$state${flags:+ $flags}"
+  [[ "$script" == "$NOGUARD" ]] && label="$label, claim_guard removed"
   bad7=""
   for (( r = 1; r <= 10; r++ )); do
-    rm -rf "$L7"
-    case "$name" in
+    rm -rf "$L7" "$WORK"/c7/r* "$WORK"/c7/a*
+    case "$state" in
       degenerate) mkdir "$L7" ;;
       stale) mkdir "$L7"
              echo '{"pid":1,"phase":"build","started_at":"2020-01-01T00:00:00Z","host":"old"}' > "$L7/meta.json" ;;
+      dead-pid) mkdir "$L7"
+                echo "{\"pid\":$dead7,\"phase\":\"build\",\"started_at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"host\":\"$(hostname)\"}" > "$L7/meta.json" ;;
     esac
     exec 7<"$GATE7"
     perl -MFcntl=:flock -e 'open(my $f, "<&=", 7) or exit 1; flock($f, LOCK_EX) or exit 1'
@@ -301,24 +320,29 @@ for row in "none|" "degenerate|" "stale|--force"; do
     for (( i = 1; i <= 8; i++ )); do
       ( exec 7<&-
         # shellcheck disable=SC2086  # $flags is empty or one flag
-        GATE7="$GATE7" REAL_MKDIR="$REAL_MKDIR" PATH="$WORK/c7/shim:$PATH" \
-          "$LOCK" "$S7" acquire c7 --phase build $flags >/dev/null 2>&1
-        echo "$?" > "$WORK/c7/r$r.$i" ) &
+        RACER="$WORK/c7/a.$i" GATE7="$GATE7" REAL_MKDIR="$REAL_MKDIR" PATH="$WORK/c7/shim:$PATH" \
+          "$script" "$S7" acquire c7 --phase build $flags >/dev/null 2>&1
+        echo "$?" > "$WORK/c7/r.$i" ) &
       pids7+=("$!")
     done
     sleep 0.3  # start gate: lets the racers reach it; a late racer only races less
     exec 7<&-
     wait "${pids7[@]}"
-    won=$(grep -lx 0 "$WORK"/c7/r"$r".* | wc -l)
-    [[ $((won)) -eq 1 ]] || bad7="$bad7 r$r:$((won))"
+    won=$(grep -lx 0 "$WORK"/c7/r.* | wc -l); won=$((won))
+    tried=$(find "$WORK/c7" -maxdepth 1 -name 'a.*' | wc -l); tried=$((tried))
+    case "$want" in
+      2+) ok=$(( won >= 2 )) ;;
+      *)  ok=$(( won == want )) ;;
+    esac
+    [[ $ok -eq 1 && $tried -eq 8 ]] || bad7="$bad7 r$r:$won/$tried"
   done
   if [[ -z "$bad7" ]]; then
-    pass "7 [$name] every round had exactly one holder (10 rounds x 8 racers)"
+    pass "7 [$label] every round: $want holder(s), 8 claim attempts (10 rounds)"
   else
-    fail "7 [$name] rounds with other than one holder (round:holders):$bad7"
+    fail "7 [$label] rounds off (round:holders/attempts, want $want/8):$bad7"
   fi
 done
-"$LOCK" "$S7" release c7 >/dev/null 2>&1
+rm -rf "$L7"
 echo
 
 # ─────────────────────────────────────────────────────────────────────────────

@@ -30,15 +30,17 @@ grant the same lock to two acquirers. This change makes each acquire one atomic 
   line that names the reason and exits 1. If the browser lock cannot take its guard, `acquire`
   warns, prints `none` and exits 0. That is its existing fail-open path, and no slot is claimed.
   Neither lock falls back to a plain `mkdir`.
-- **FR-6** Each lock's suite has a stress case with 8 acquirers per round, and every round must
-  end with exactly one holder: one change-lock `acquire` exiting 0, or one `slot-1` from a
-  single-slot browser pool. The change-lock case runs from three starting states: no lock, a
-  degenerate lock (`.lock` without `meta.json`) and a stale lock (raced with `--force`). Both cases
-  run their racers with a `mkdir` shim that behaves as uutils 0.10.0 does (exists check, then
-  mkdir(2), EEXIST on a directory counts as success) and waits on a `flock(2)` start gate between
-  the check and mkdir(2), so the racers that reach the claim are inside that window together. A
-  plain race hits the window in a few rounds per hundred, because racer start jitter is
-  milliseconds and the window is microseconds.
+- **FR-6** Each lock's suite has a stress case with 8 acquirers per round. Both run their racers
+  with a `mkdir` shim that behaves as uutils 0.10.0 does (exists check, then mkdir(2), EEXIST on a
+  directory counts as success) and waits on a `flock(2)` start gate between the check and mkdir(2),
+  so the racers that reach the claim are inside that window together. A plain race hits the window
+  in a few rounds per hundred, because racer start jitter is milliseconds and the window is
+  microseconds. The shim exits non-zero when it cannot take the gate, and marks each racer that
+  attempts a claim: every round must show 8 attempts. The browser case must end every round with
+  exactly one `slot-1`. The change-lock case runs rows: no lock, a degenerate lock (`.lock`
+  without `meta.json`) and a stale lock with `--force` must end with exactly one `acquire`
+  exiting 0; a stale lock without `--force` and a dead-pid lock with a fresh timestamp must end
+  with none; the script with `claim_guard` removed must end with more than one.
 
 ### Non-Functional Requirements
 

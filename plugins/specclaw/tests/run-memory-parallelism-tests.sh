@@ -273,7 +273,9 @@ echo
 # jitter is milliseconds, so a plain race hits it in a few rounds per hundred.
 # The shim below is that mkdir with the window held open: the flock(2) gate sits
 # between the check and mkdir(2), so every racer that reaches the claim before
-# the gate opens is inside the window together.
+# the gate opens is inside the window together. The shim marks each racer that
+# attempts a claim, and every round must show 8: a racer that never reached the
+# claim fails the round.
 echo "--- Case 7 (078): racing acquirers on one slot, exactly one holder ---"
 gate7="$WORK/race/gate"
 mkdir -p "$WORK/race/shim"
@@ -281,8 +283,9 @@ mkdir -p "$WORK/race/shim"
 cat > "$WORK/race/shim/mkdir" <<'EOF'
 #!/usr/bin/env bash
 [[ "$1" == -p ]] && exec "$REAL_MKDIR" "$@"
+: > "$RACER"
 [[ -e "$1" ]] && { echo "mkdir: cannot create directory '$1': File exists" >&2; exit 1; }
-perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; flock($f, LOCK_SH)' "$GATE7"
+perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; flock($f, LOCK_SH) or exit 1' "$GATE7" || exit 1
 "$REAL_MKDIR" "$1" 2>/dev/null || [[ -d "$1" ]]
 EOF
 chmod +x "$WORK/race/shim/mkdir"
@@ -297,7 +300,7 @@ for (( r = 1; r <= 40; r++ )); do
   pids7=()
   for (( i = 1; i <= 8; i++ )); do
     ( exec 7<&-
-      export SPECCLAW_BROWSER_LOCK_TIMEOUT=0 GATE7="$gate7" REAL_MKDIR PATH="$WORK/race/shim:$PATH"
+      export SPECCLAW_BROWSER_LOCK_TIMEOUT=0 RACER="$WORK/race/a$r.$i" GATE7="$gate7" REAL_MKDIR PATH="$WORK/race/shim:$PATH"
       # shellcheck source=/dev/null
       . "$LOCK" "$l7" acquire > "$WORK/race/r$r.$i" 2>/dev/null ) &
     pids7+=("$!")
@@ -306,13 +309,14 @@ for (( r = 1; r <= 40; r++ )); do
   exec 7<&-
   wait "${pids7[@]}"
   won=$(cat "$WORK"/race/r"$r".* | grep -cx slot-1)
-  [[ $((won)) -eq 1 ]] || bad7="$bad7 r$r:$((won))"
+  tried=$(find "$WORK/race" -maxdepth 1 -name "a$r.*" | wc -l)
+  [[ $((won)) -eq 1 && $((tried)) -eq 8 ]] || bad7="$bad7 r$r:$((won))/$((tried))"
   "$LOCK" "$l7" release slot-1 2>/dev/null || true
 done
 if [[ -z "$bad7" ]]; then
-  pass "078 every round had exactly one holder of slot-1 (40 rounds x 8 racers)"
+  pass "078 every round had exactly one holder of slot-1 and 8 claim attempts (40 rounds)"
 else
-  fail "078 rounds with other than one holder (round:holders):$bad7"
+  fail "078 rounds off (round:holders/attempts, want 1/8):$bad7"
 fi
 echo
 
