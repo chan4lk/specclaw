@@ -34,7 +34,7 @@ prompt for you to send. A value that does not match its fixed pattern is never p
 |---|---|
 | **Launch:** pick approved changes (before build, no PR) or `**Feature:**` modules, then **Dry run** | `specclaw-fleet optin <items> --dry-run` |
 | **Confirm launch**, only after a dry run of exactly the selection | `specclaw-fleet optin <ok> && specclaw-fleet trigger <change> … && specclaw-fleet feature start <module>` |
-| **Approve** / **Reject** a proposed rule (a rejected lesson stays in memory) | `specclaw-review learn --apply <fp>` / `--reject <fp>` |
+| **Approve** / **Reject** a proposed rule: type your change, Enter (a rejected lesson stays in memory) | `specclaw-review learn --apply <fp> --change <c>` / `--reject <fp> --change <c>` |
 | **Show caps**, then type a cap and press Enter | `specclaw-budget roles --json <dir>` / `specclaw-budget set <dir> <role> <n>` |
 | **Show dismissed**, then **Undo** | `specclaw-suggest <dir> --dismissed` / `--undismiss <feature>` |
 

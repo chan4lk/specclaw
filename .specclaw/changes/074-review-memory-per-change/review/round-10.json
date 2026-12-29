@@ -1,0 +1,18 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 0,
+  "minor": 0
+ },
+ "files": [],
+ "final": false,
+ "findings": [],
+ "head": "08398b91fe9157828a704ea5d7048e35e440f06e",
+ "model": "sonnet",
+ "round": 10,
+ "since": "cb7df2f",
+ "status": "skipped",
+ "tier": "skip",
+ "ts_end": 1798465975,
+ "ts_start": 1798465975
+}

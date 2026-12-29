@@ -1113,22 +1113,24 @@ def learn_propose(cfg):
     if not cands:
         return f"no recurring lessons (seen {cfg.num('learn_threshold', 3)}+ times) to propose"
     out = [f"{len(cands)} proposed rule(s) for {os.path.relpath(cfg.rules_dir, cfg.root)}/learned.md "
-           "(dry-run; apply with `learn --apply <fp>...` after a human approves):", ""]
+           "(dry-run; apply with `learn --apply <fp>... --change <c>` after a human approves):", ""]
     for e in cands:
         out.append(f"- fp {e['fp']} [{e['severity']} {e.get('rule','')}] seen {e['count']}x in "
                    f"{', '.join(e.get('files', [])[:3])}: {e.get('lesson','')}")
     return "\n".join(out)
 
 
-def learn_reject(cfg, fps):
+def learn_reject(cfg, fps, change):
+    change_dir(cfg, change)   # marks go into this change's memory file: refuse no change or a missing one
     picked = {e["fp"] for e in learn_candidates(cfg)} & set(fps)
     if not picked:
         raise ReviewError("none of the given fingerprints is a current learn candidate")
-    mem.mark(cfg.mem_dir, picked, "rejected", key="learn")
+    mem.mark(cfg.mem_dir, picked, "rejected", key="learn", change=change)
     return f"rejected {len(picked)} proposed rule(s); the lesson(s) stay in review memory"
 
 
-def learn_apply(cfg, fps):
+def learn_apply(cfg, fps, change):
+    change_dir(cfg, change)   # before learned.md is written
     ensure(cfg)
     cands = {e["fp"]: e for e in learn_candidates(cfg)}
     picked = [cands[f] for f in fps if f in cands]
@@ -1143,7 +1145,7 @@ def learn_apply(cfg, fps):
                  f"{', '.join(e.get('files', [])[:3])}): {e.get('lesson','')}\n")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(text)
-    mem.mark(cfg.mem_dir, {e["fp"] for e in picked}, "ruled")
+    mem.mark(cfg.mem_dir, {e["fp"] for e in picked}, "ruled", change=change)
     return f"wrote {len(picked)} rule(s) to {os.path.relpath(path, cfg.root)}"
 
 

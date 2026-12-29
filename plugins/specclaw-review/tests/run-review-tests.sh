@@ -152,14 +152,14 @@ check "AC-9 code commit after the final pass makes it not OK" '! "$SR" verdict -
 check "AC-10 memory dedupe, budget and compaction" 'python3 - "$PLUGIN_DIR/lib" "$TMP/mem" <<"PY"
 import sys; sys.path.insert(0, sys.argv[1]); import review_memory as m
 d = sys.argv[2]
-m.put(d, [{"rule": "B1", "file": "a.py", "message": "same lesson here", "severity": "major"}])
-r = m.put(d, [{"rule": "B1", "file": "a.py", "message": "same lesson here", "severity": "major"}])
+m.put(d, [{"rule": "B1", "file": "a.py", "message": "same lesson here", "severity": "major"}], "001-x")
+r = m.put(d, [{"rule": "B1", "file": "a.py", "message": "same lesson here", "severity": "major"}], "001-x")
 assert r == {"added": 0, "bumped": 1, "total": 1}, r
-m.put(d, [{"rule": "B%d" % i, "file": "src/f%d.py" % i, "message": "lesson %d " % i + "x" * 200, "severity": "major"} for i in range(5000)])
+m.put(d, [{"rule": "B%d" % i, "file": "src/f%d.py" % i, "message": "lesson %d " % i + "x" * 200, "severity": "major"} for i in range(5000)], "001-x")
 q = m.query(d, ["src/f1.py"], budget=300, k=50)
 assert 0 < (len(q) + 3) // 4 <= 300, len(q)
-m.mark(d, {e["fp"] for e in m.load(d)[:10]}, "retired")
-r = m.compact(d, d, max_entries=100)
+m.mark(d, {e["fp"] for e in m.load(d)[:10]}, "retired", change="001-x")
+r = m.compact(d, d, max_entries=100, change="001-x")
 assert r["after"] == 100 and not any(e["status"] == "retired" for e in m.load(d))
 PY'
 
@@ -196,7 +196,7 @@ out_json "$MAJOR"; "$SR" run --change 002-other >/dev/null; "$SR" run --change 0
 "$SR" learn >/dev/null
 check "AC-13 learn dry-run writes nothing" '[ ! -f .specclaw/review/rules/learned.md ]'
 fp="$("$SR" learn | sed -nE 's/^- fp ([0-9a-f]+).*/\1/p' | head -1)"
-"$SR" learn --apply "$fp" >/dev/null
+"$SR" learn --apply "$fp" --change "$CH" >/dev/null
 check "AC-13 learn --apply writes learned.md and marks the lesson ruled" 'grep -q "\*\*L1\*\*" .specclaw/review/rules/learned.md && ! "$SR" learn | grep -q "$fp"'
 printf '# Pitfalls\n- never X\n' > "$TMP/PITFALLS.md"
 "$SR" learn --import "$TMP/PITFALLS.md" >/dev/null
@@ -607,9 +607,9 @@ mkdir -p .specclaw/changes/003-c; "$SR" run --change 003-c >/dev/null
 check "AC-7 a lesson seen in 3 changes is proposed" '"$SR" learn | grep -q "seen 3x"'
 proposed="$("$SR" learn | grep -m1 "^- fp ")"; fp="$(sed -nE 's/^- fp ([0-9a-f]+).*/\1/p' <<<"$proposed")"
 lesson="$(sed -E 's/^- fp [0-9a-f]+ \[[^]]*\] seen [0-9]+x in [^:]*: //' <<<"$proposed")"
-"$SR" learn --reject "$fp" >/dev/null; rc=$?
+"$SR" learn --reject "$fp" --change "$CH" >/dev/null; rc=$?
 check "063 AC-6 learn --reject stops proposing the lesson and keeps it for recall" '[ "$rc" = 0 ] && [ -n "$fp" ] && "$SR" learn | grep -q "no recurring lessons" && [ -n "$lesson" ] && "$SR" memory query --files x | grep -qF "$lesson"'
-"$SR" learn --reject "$fp" >/dev/null 2>&1; rc=$?
+"$SR" learn --reject "$fp" --change "$CH" >/dev/null 2>&1; rc=$?
 check "063 AC-6 rejecting a lesson that is not proposed exits 2" '[ "$rc" = 2 ]'
 
 # 061 AC-1/AC-2: recall hook at /specclaw:plan and /specclaw:build.
@@ -623,7 +623,7 @@ python3 - "$PLUGIN_DIR/lib" "$TMP/rc" <<"PY"
 import sys; sys.path.insert(0, sys.argv[1]); import review_core as rc, review_memory as m
 c = rc.Config(sys.argv[2])
 m.put(c.mem_dir, [{"rule": "B3", "file": "src/pay/export.py", "message": "memory lesson for export", "severity": "major"},
-                  {"rule": "B1", "file": "web/ui.ts", "message": "memory lesson elsewhere", "severity": "blocker"}])
+                  {"rule": "B1", "file": "web/ui.ts", "message": "memory lesson elsewhere", "severity": "blocker"}], change="009-old")
 PY
 hook() { printf '%s' "$1" | python3 "$RECALL"; }
 ctx() { hook "$1" | python3 -c 'import json,sys; print(json.load(sys.stdin)["hookSpecificOutput"]["additionalContext"])'; }
@@ -795,6 +795,218 @@ for pk in base dotnet python node nextjs react-spa; do
     check "Security AC-7 pack $pk with $id deleted is reported by id" '[ "$(rules_missing "$TMP/pack-mutant.md" $(sec_ids $pk))" = " $id" ]'
   done
 done
+# 074: review memory in one file per change, combined on read.
+mkdir -p "$TMP/pm" && cd "$TMP/pm" && git init -q -b main && echo r > README && git add -A && git commit -qm init
+pm_put() { python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import review_memory as m; m.put(".specclaw/review-memory", [{"rule": "B1", "file": sys.argv[3], "message": sys.argv[3] + " lesson", "severity": "major"}], sys.argv[2])' "$PLUGIN_DIR/lib" "$@"; }
+git checkout -qb a main && pm_put 001-a a.py && git add -A && git commit -qm a
+git checkout -qb b main && pm_put 002-b b.py && git add -A && git commit -qm b
+check "074 AC-1 each branch touches only its own memory file, and the merge is clean" '[ "$(git diff --name-only main a)" = .specclaw/review-memory/001-a.jsonl ] && [ "$(git diff --name-only main b)" = .specclaw/review-memory/002-b.jsonl ] && git checkout -q a && git merge -q --no-edit b >/dev/null 2>&1 && [ "$(python3 -c "import sys; sys.path.insert(0, sys.argv[1]); import review_memory as m; print(len(m.load(sys.argv[2])))" "$PLUGIN_DIR/lib" .specclaw/review-memory)" = 2 ]'
+cd "$TMP" || exit 1
+cat > "$TMP/combine.py" <<"PY"
+import json, os, sys; sys.path.insert(0, sys.argv[1]); import review_memory as m
+d = sys.argv[2]; os.makedirs(d)
+w = lambda n, *rs: open(os.path.join(d, n), "w").write("".join(json.dumps(r) + "\n" for r in rs))
+base = {"fp": "x", "rule": "B1", "lesson": "old", "change": "000-legacy", "status": "ruled"}
+w("findings.jsonl", dict(base, count=2, severity="minor", files=["a"], first="2026-01-01", last="2026-02-01"))
+w("002-b.jsonl", dict(base, lesson="new", change="002-b", status="active", count=1, severity="major", files=["b"], first="2026-03-01", last="2026-03-01"))
+w("003-c.jsonl", dict(base, lesson="new", change="003-c", status="active", count=1, severity="minor", files=["c"], first="2026-04-01", last="2026-04-02"))
+[e] = m.load(d)
+assert (e["count"], e["severity"], e["files"], e["first"], e["last"]) == (4, "major", ["a", "b", "c"], "2026-01-01", "2026-04-02"), e
+assert (e["lesson"], e["change"], e["status"], "marked" in e) == ("old", "000-legacy", "ruled", False), e
+legacy = open(os.path.join(d, "findings.jsonl"), "rb").read()
+m.mark(d, {"x"}, "rejected", key="learn", change="006-f")
+assert sorted(os.listdir(d)) == ["002-b.jsonl", "003-c.jsonl", "006-f.jsonl", "findings.jsonl"], os.listdir(d)
+[e] = m.load(d)
+assert (e["learn"], e["status"], e["count"]) == ("rejected", "ruled", 4), e
+w("004-d.jsonl", dict(base, status="active", marked={"status": "1.0"}, count=1, first="2026-05-01"))
+assert m.load(d)[0]["status"] == "active"
+w("005-e.jsonl", dict(base, status="retired", marked={"status": "0.5"}, count=1, first="2026-05-01"))
+assert m.load(d)[0]["status"] == "active"
+m.mark(d, {"x"}, "retired", change="006-f")
+assert m.load(d)[0]["status"] == "retired" and open(os.path.join(d, "findings.jsonl"), "rb").read() == legacy
+m.put(d, [{"rule": "B1", "file": "z", "message": "m", "fp": "x"}], "006-f")
+assert m.load(d)[0]["count"] == 7 and m.load(d)[0]["status"] == "retired", m.load(d)
+assert m.compact(d, d, change="002-b")["after"] == 0 and m.load(d) == [], m.load(d)
+PY
+check "074 AC-2/AC-4 combine: sum count, worst severity, file union, dates, earliest record, newest mark wins" 'python3 "$TMP/combine.py" "$PLUGIN_DIR/lib" "$TMP/cm"'
+mkdir -p "$TMP/mut"
+for mu in 'count=sum(/count=max(' 'max(marks,/min(marks,'; do
+  rm -rf "$TMP/mut/"* "$TMP/cmu" && sed "s/$mu/" "$PLUGIN_DIR/lib/review_memory.py" > "$TMP/mut/review_memory.py"
+  check "074 AC-6 the combine test catches the mutant $mu" 'grep -qF "${mu%/*}" "$PLUGIN_DIR/lib/review_memory.py" && ! python3 "$TMP/combine.py" "$TMP/mut" "$TMP/cmu" 2>/dev/null'
+done
+# AC-12: compact caps the store, not each file, and writes only its change's file: each dropped fp becomes a
+# count-0 tombstone there, and load skips a tombstoned fp (round 11 B1 a73057b7948d, round 12 B1; coordinator).
+cat > "$TMP/cap.py" <<"PY"
+import json, os, sys; sys.path.insert(0, sys.argv[1]); import review_memory as m
+d = sys.argv[2]; os.makedirs(d)
+w = lambda n, *rs: open(os.path.join(d, n), "w").write("".join(json.dumps(r) + "\n" for r in rs))
+rec = lambda fp, sev, **k: dict({"fp": fp, "rule": "B1", "severity": sev, "lesson": fp, "files": [], "count": 1,
+                                 "first": "2026-01-01", "last": "2026-01-01", "status": "active"}, **k)
+w("001-a.jsonl", rec("a1", "blocker"), rec("a2", "minor"))
+w("002-b.jsonl", rec("b1", "major"), rec("b2", "minor"))
+w("003-c.jsonl", rec("c1", "blocker"), rec("c2", "major"))
+others = lambda: {n: open(os.path.join(d, n), "rb").read() for n in os.listdir(d) if n != "001-a.jsonl"}
+before = others()
+r = m.compact(d, d, max_entries=4, change="001-a")
+assert others() == before, "compact wrote a file other than its change's"
+assert sorted(e["fp"] for e in m.load(d)) == ["a1", "b1", "c1", "c2"], m.load(d)
+assert (r["before"], r["after"]) == (6, 4), r
+PY
+cat > "$TMP/retired.py" <<"PY"
+import json, os, sys; sys.path.insert(0, sys.argv[1]); import review_memory as m
+d = sys.argv[2]; os.makedirs(d)
+w = lambda n, *rs: open(os.path.join(d, n), "w").write("".join(json.dumps(r) + "\n" for r in rs))
+rec = lambda fp, **k: dict({"fp": fp, "rule": "B1", "severity": "major", "lesson": fp, "files": [], "count": 1,
+                            "first": "2026-01-01", "last": "2026-01-01", "status": "active"}, **k)
+w("findings.jsonl", rec("L", status="retired"), rec("k"))
+w("001-a.jsonl", rec("a"))
+w("002-b.jsonl", rec("r", status="retired"), rec("b"))
+w("003-c.jsonl", rec("r"), rec("c"))
+others = lambda: {n: open(os.path.join(d, n), "rb").read() for n in os.listdir(d) if n != "001-a.jsonl"}
+before = others()
+m.compact(d, d, change="001-a")
+assert others() == before, "compact wrote a file other than its change's"
+assert sorted(e["fp"] for e in m.load(d)) == ["a", "b", "c", "k"], m.load(d)
+PY
+# One rule (round 14, coordinator): a record with no stamp (put or mark) newer than its fp's newest tombstone is
+# absent. A re-record after a drop starts fresh at count 1 wherever it lands, a mark after a drop takes effect
+# wherever it lands, and load shows no internal stamps.
+cat > "$TMP/tomb.py" <<"PY"
+import json, os, shutil, sys, time; sys.path.insert(0, sys.argv[1]); import review_memory as m
+base = sys.argv[2]; d0 = os.path.join(base, "start"); os.makedirs(d0)
+w = lambda n, *rs: open(os.path.join(d0, n), "w").write("".join(json.dumps(r) + "\n" for r in rs))
+rec = lambda fp, sev, **k: dict({"fp": fp, "rule": "B1", "severity": sev, "lesson": fp, "files": [], "count": 1,
+                                 "first": "2026-01-01", "last": "2026-01-01", "status": "active"}, **k)
+w("001-a.jsonl", rec("a1", "blocker"))
+w("002-b.jsonl", rec("x", "minor", count=3, files=["old.py"], status="ruled"))
+w("003-c.jsonl", rec("x", "minor", count=2, files=["old2.py"]))
+m.compact(d0, d0, max_entries=1, change="001-a")
+x = lambda d: [e for e in m.load(d) if e["fp"] == "x"]
+clean = lambda d: all(not {"seen", "dropped", "marked"} & set(e) for e in m.load(d))
+assert x(d0) == [], "the cap did not drop x"
+today = time.strftime("%Y-%m-%d")
+want = {"fp": "x", "rule": "B1", "severity": "minor", "lesson": "x", "files": ["new.py"], "count": 1,
+        "first": today, "last": today, "status": "active"}
+def copy(name):
+    d = os.path.join(base, name); shutil.copytree(d0, d); return d
+def reput(d, change):
+    m.put(d, [{"fp": "x", "rule": "B1", "severity": "minor", "file": "new.py", "message": "x"}], change=change)
+if sys.argv[3] == "again":   # the dropping change's file, a file with a pre-drop record, a new file
+    for change in ("001-a", "002-b", "004-d"):
+        d = copy(change); reput(d, change)
+        got = [{k: v for k, v in e.items() if k != "change"} for e in x(d)]
+        assert got == [want] and clean(d), (change, x(d), m.load(d))
+else:                        # learn --reject / --apply marks after a drop and a re-put in 002-b
+    for change in ("001-a", "002-b", "003-c", "004-d"):
+        for key, val in (("learn", "rejected"), ("status", "ruled")):
+            d = copy(change + key); reput(d, "002-b")
+            assert m.mark(d, ["x"], val, key=key, change=change) == 1
+            got = x(d)
+            assert len(got) == 1 and got[0].get(key) == val and got[0]["count"] == 1, (change, key, got)
+            assert got[0]["files"] == ["new.py"] and clean(d), (change, key, m.load(d))
+PY
+check "074 AC-12 a re-record after a drop starts fresh at count 1 in the dropping file, another change's file and a new file" 'python3 "$TMP/tomb.py" "$PLUGIN_DIR/lib" "$TMP/ag" again'
+check "074 AC-12 learn --reject/--apply marks after a drop take effect wherever they land; load shows no internal stamps" 'python3 "$TMP/tomb.py" "$PLUGIN_DIR/lib" "$TMP/mk" marks'
+for mu in 'mark stamps do not count|s/ + list(r.get("marked", {}).values())//' 'put bumps a pre-tombstone record in place|s/_fresh(own, fp, _cut(groups.get(fp, ())))/_fresh(own, fp, "")/'; do
+  rm -rf "$TMP/mut/"* "$TMP/ag" "$TMP/mk" && sed "${mu#*|}" "$PLUGIN_DIR/lib/review_memory.py" > "$TMP/mut/review_memory.py"
+  check "074 AC-12 the tombstone tests catch the mutant: ${mu%%|*}" '! cmp -s "$PLUGIN_DIR/lib/review_memory.py" "$TMP/mut/review_memory.py" && ! { python3 "$TMP/tomb.py" "$TMP/mut" "$TMP/ag" again && python3 "$TMP/tomb.py" "$TMP/mut" "$TMP/mk" marks; } 2>/dev/null'
+done
+check "074 AC-12 compact caps the store through load and leaves every other file byte-identical" 'python3 "$TMP/cap.py" "$PLUGIN_DIR/lib" "$TMP/cap"'
+check "074 AC-12 a retired lesson held in two files (or the legacy file) is gone from load; no other file is written" 'python3 "$TMP/retired.py" "$PLUGIN_DIR/lib" "$TMP/ret"'
+for mu in 'if cut else/if 0 else' '_write(path, list(own.values()))/_write(path, list(own.values())); _write(os.path.join(mem_dir, LEGACY), [])'; do
+  rm -rf "$TMP/mut/"* "$TMP/cap" "$TMP/ret" && sed "s/$mu/" "$PLUGIN_DIR/lib/review_memory.py" > "$TMP/mut/review_memory.py"
+  check "074 AC-12 the compact tests catch the mutant ${mu#*/}" '! cmp -s "$PLUGIN_DIR/lib/review_memory.py" "$TMP/mut/review_memory.py" && ! { python3 "$TMP/cap.py" "$TMP/mut" "$TMP/cap" && python3 "$TMP/retired.py" "$TMP/mut" "$TMP/ret"; } 2>/dev/null'
+done
+check "074 AC-12 a failed write leaves no temp file and the change's file unchanged" 'python3 - "$PLUGIN_DIR/lib" "$TMP/fc" <<"PY"
+import json, os, sys; sys.path.insert(0, sys.argv[1]); import review_memory as m
+d = sys.argv[2]; os.makedirs(d)
+p = os.path.join(d, "001-a.jsonl")
+open(p, "w").write(json.dumps({"fp": "r", "rule": "B1", "severity": "major", "lesson": "r", "files": [], "count": 1,
+                               "first": "2026-01-01", "last": "2026-01-01", "status": "retired"}) + "\n")
+before = open(p, "rb").read()
+def fail(*a):
+    raise OSError("disk full")
+real, m.os.replace = m.os.replace, fail
+try:
+    m.compact(d, d, change="001-a"); raise SystemExit("no error")
+except OSError:
+    pass
+finally:
+    m.os.replace = real
+assert open(p, "rb").read() == before and os.listdir(d) == ["001-a.jsonl"], os.listdir(d)
+PY'
+check "074 AC-3 a legacy findings.jsonl loads exactly as stored, and a put never writes it" 'python3 - "$PLUGIN_DIR/lib" "$TMP/lg" <<"PY"
+import json, os, sys; sys.path.insert(0, sys.argv[1]); import review_memory as m
+d = sys.argv[2]; os.makedirs(d)
+recs = [{"fp": "f%d" % i, "rule": "B%d" % i, "severity": s, "lesson": "lesson %d" % i, "files": ["src/f%d.py" % i],
+         "count": i + 1, "first": "2026-01-0%d" % (i + 1), "last": "2026-02-0%d" % (i + 1), "status": st, "change": "00%d-x" % i}
+        for i, (s, st) in enumerate([("major", "active"), ("blocker", "ruled"), ("minor", "active")])]
+recs[2]["learn"] = "rejected"
+p = os.path.join(d, "findings.jsonl"); open(p, "w").write("".join(json.dumps(r) + "\n" for r in recs))
+before = open(p, "rb").read()
+assert m.load(d) == recs, m.load(d)
+assert m.query(d, ["src/f0.py"]).splitlines()[0] == "- [major B0] lesson 0 (files: src/f0.py; seen 1x)"
+r = m.put(d, [{"rule": "B0", "file": "src/f0.py", "message": "lesson 0", "severity": "major", "fp": "f0"}], "009-z")
+assert r == {"added": 0, "bumped": 1, "total": 3} and open(p, "rb").read() == before, r
+assert m.load(d)[0]["count"] == 2 and m.load(d)[1:] == recs[1:]
+for bad in ("a/b", "a\\b", "..", "findings", "Findings"):
+    try:
+        m.put(d, [{"rule": "B1", "file": "a", "message": "m"}], bad); raise SystemExit("accepted " + bad)
+    except ValueError:
+        pass
+PY'
+mkdir -p "$TMP/mc/.specclaw/changes/001-x" && cd "$TMP/mc" && git init -q
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"memory_put","arguments":{"findings":[{"rule":"B1","file":"a.py","message":"m"}],"change":"001-x"}}}' | python3 "$PLUGIN_DIR/mcp/server.py" >/dev/null
+check "074 AC-5 MCP memory_put writes only the change's file" '[ "$(ls .specclaw/review-memory)" = 001-x.jsonl ] && [ -s .specclaw/review-memory/001-x.jsonl ]'
+check "074 CLI memory compact names the one file it compacted" '"$SR" memory compact --change 001-x | grep -qx "memory 001-x.jsonl: 1 -> 1 entries"'
+cp .specclaw/review-memory/001-x.jsonl "$TMP/repo-before"
+check "074 compact with no change is refused (CLI, MCP, library) and touches no file" '! "$SR" memory compact >/dev/null 2>"$TMP/cerr" && grep -q "needs a change" "$TMP/cerr" && ! grep -q Traceback "$TMP/cerr" && printf "%s\n" "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"memory_compact\",\"arguments\":{}}}" | python3 "$PLUGIN_DIR/mcp/server.py" | grep -q "\"isError\": true" && ! python3 -c "import sys; sys.path.insert(0, sys.argv[1]); import review_memory as m; m.compact(sys.argv[2], sys.argv[2])" "$PLUGIN_DIR/lib" .specclaw/review-memory 2>/dev/null && cmp -s .specclaw/review-memory/001-x.jsonl "$TMP/repo-before"'
+check "074 an unreadable memory file raises in put, mark and compact and is never rewritten" 'python3 - "$PLUGIN_DIR/lib" "$TMP/ur" <<"PY"
+import os, sys; sys.path.insert(0, sys.argv[1]); import review_memory as m
+d = sys.argv[2]
+for name, call in [("001-x", lambda: m.put(d, [{"rule": "B1", "file": "a", "message": "m"}], "001-x")),
+                   ("003-z", lambda: m.mark(d, {"f"}, "ruled", change="003-z")), ("002-y", lambda: m.compact(d, d, change="002-y"))]:
+    os.makedirs(os.path.join(d, name + ".jsonl"))   # a path that exists but cannot be read as a file
+    try:
+        call(); raise SystemExit("no error for " + name)
+    except OSError as e:
+        assert not isinstance(e, FileNotFoundError), e
+    assert os.path.isdir(os.path.join(d, name + ".jsonl")) and not os.path.exists(os.path.join(d, name + ".jsonl.tmp"))
+    os.rmdir(os.path.join(d, name + ".jsonl"))
+PY'
+check "074 AC-7 the guard denies a per-change memory file" 'deny "{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"/p/.specclaw/review-memory/001-x.jsonl\"}}"'
+check "074 AC-10 every library writer needs a change, _repo is never written, and a legacy _repo.jsonl is still read" 'python3 - "$PLUGIN_DIR/lib" "$TMP/nc" <<"PY"
+import json, os, sys; sys.path.insert(0, sys.argv[1]); import review_memory as m
+d = sys.argv[2]; os.makedirs(d)
+p = os.path.join(d, "_repo.jsonl")
+open(p, "w").write(json.dumps({"fp": "r", "rule": "B1", "severity": "minor", "lesson": "old", "files": ["a"], "count": 1,
+                               "first": "2026-01-01", "last": "2026-01-01", "status": "active", "change": ""}) + "\n")
+before = open(p, "rb").read()
+assert [e["fp"] for e in m.load(d)] == ["r"], m.load(d)
+item = [{"rule": "B1", "file": "a", "message": "m"}]
+for ch in ("", "_repo", "_REPO"):
+    for call in (lambda: m.put(d, item, ch), lambda: m.mark(d, {"r"}, "ruled", change=ch), lambda: m.compact(d, d, change=ch)):
+        try:
+            call(); raise SystemExit("accepted change %r" % ch)
+        except ValueError:
+            pass
+assert sorted(os.listdir(d)) == ["_repo.jsonl"] and open(p, "rb").read() == before, os.listdir(d)
+assert m.mark(d, {"nope"}, "ruled", change="009-new") == 0 and sorted(os.listdir(d)) == ["_repo.jsonl"], os.listdir(d)
+PY'
+mkdir -p "$TMP/ln/.specclaw/changes/"{001-a,002-b,003-c,004-d,005-e} && cd "$TMP/ln" && git init -q -b main
+python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import review_memory as m
+for c in ("001-a", "002-b", "003-c"):
+    m.put(".specclaw/review-memory", [{"rule": "B1", "file": "a.py", "message": "lesson one", "severity": "major"},
+                                      {"rule": "B2", "file": "b.py", "message": "lesson two", "severity": "major"}], c)' "$PLUGIN_DIR/lib"
+git add -A && git commit -qm init
+fp1="$("$SR" learn | sed -nE 's/^- fp ([0-9a-f]+).*/\1/p' | sed -n 1p)"; fp2="$("$SR" learn | sed -nE 's/^- fp ([0-9a-f]+).*/\1/p' | sed -n 2p)"
+mcp_put() { printf '%s\n' "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"memory_put\",\"arguments\":{\"findings\":[{\"rule\":\"B1\",\"file\":\"a.py\",\"message\":\"m\"}]$1}}}" | python3 "$PLUGIN_DIR/mcp/server.py"; }
+check "074 AC-10 learn --apply/--reject and MCP memory_put with no change are refused with a message and write nothing" '[ -n "$fp1" ] && [ -n "$fp2" ] && ! "$SR" learn --reject "$fp1" 2>"$TMP/le1" && ! "$SR" learn --apply "$fp2" 2>"$TMP/le2" && grep -q -- "--change" "$TMP/le1" && grep -q -- "--change" "$TMP/le2" && ! grep -q Traceback "$TMP/le1" "$TMP/le2" && mcp_put "" | grep -q "\"isError\": true" && [ -z "$(git status --porcelain)" ]'
+check "074 AC-11 compact and learn naming a missing or misspelt change are refused and create no file" '! "$SR" memory compact --change 004-dd 2>"$TMP/le3" && grep -q "no memory file" "$TMP/le3" && ! "$SR" learn --reject "$fp1" --change 004-dd 2>"$TMP/le4" && grep -q "no change folder" "$TMP/le4" && ! "$SR" learn --apply "$fp2" --change 004-dd 2>/dev/null && mcp_put ",\"change\":\"004-dd\"" | grep -q "\"isError\": true" && ! grep -q Traceback "$TMP/le3" "$TMP/le4" && [ -z "$(git status --porcelain)" ]'
+git checkout -qb a main && "$SR" learn --reject "$fp1" --change 004-d >/dev/null && git add -A && git commit -qm a
+git checkout -qb b main && "$SR" learn --apply "$fp2" --change 005-e >/dev/null && git add -A && git commit -qm b
+check "074 AC-10 learn on two branches for two changes touches only each change's file and merges cleanly" '[ "$(git diff --name-only main a)" = .specclaw/review-memory/004-d.jsonl ] && [ "$(git diff --name-only main b -- "*.jsonl")" = .specclaw/review-memory/005-e.jsonl ] && git checkout -q a && git merge -q --no-edit b >/dev/null 2>&1 && "$SR" learn | grep -q "no recurring lessons" && [ -z "$(git status --porcelain)" ]'
+cd "$TMP" || exit 1
 echo
 [ "$FAILS" -eq 0 ] && echo "All specclaw-review tests passed." || echo "$FAILS failure(s)."
 exit $((FAILS > 0))

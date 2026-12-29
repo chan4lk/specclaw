@@ -3,7 +3,7 @@ import type { CapRow, ChangeRow, Section } from '../../types/index.d.ts'
 
 // Every value put into a command must match its pattern, or the action is refused before a command exists.
 const CHANGE = /^\d{3}-[a-z0-9][a-z0-9-]*$/
-const PATTERNS = { 'feature module': /^[a-z][a-z0-9_-]*$/, fingerprint: /^[0-9a-f]{6,64}$/, role: /^[a-z][a-z0-9_-]*$/,
+const PATTERNS = { change: CHANGE, 'feature module': /^[a-z][a-z0-9_-]*$/, fingerprint: /^[0-9a-f]{6,64}$/, role: /^[a-z][a-z0-9_-]*$/,
   number: /^\d{1,9}$/, feature: /^[a-z]+$/ } as const
 
 export const valid = (what: keyof typeof PATTERNS, value: string) => {
@@ -23,8 +23,9 @@ export const commands = {
   // someone else's; trigger and feature start then check that consent again before they spend a plan.
   launch: (list: string[]) => [`specclaw-fleet optin ${items(list)}`,
     ...list.map(i => (CHANGE.test(i) ? `specclaw-fleet trigger ${i}` : `specclaw-fleet feature start ${i}`))].join(' && '),
-  approve: (fp: string) => `specclaw-review learn --apply ${valid('fingerprint', fp)}`,
-  reject: (fp: string) => `specclaw-review learn --reject ${valid('fingerprint', fp)}`,
+  // the change names the memory file that records the decision (specclaw-review refuses a missing one)
+  approve: (fp: string, change: string) => `specclaw-review learn --apply ${valid('fingerprint', fp)} --change ${valid('change', change.trim())}`,
+  reject: (fp: string, change: string) => `specclaw-review learn --reject ${valid('fingerprint', fp)} --change ${valid('change', change.trim())}`,
   caps: (dir: string) => `specclaw-budget roles --json ${quote(dir)}`,
   setCap: (dir: string, role: string, n: string) => `specclaw-budget set ${quote(dir)} ${valid('role', role)} ${valid('number', n.trim())}`,
   dismissed: (dir: string) => `specclaw-suggest ${quote(dir)} --dismissed`,

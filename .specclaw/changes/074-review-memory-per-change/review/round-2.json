@@ -1,0 +1,110 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 3,
+  "minor": 0
+ },
+ "escalated": [],
+ "files": [
+  "plugins/specclaw-review/bin/specclaw-review",
+  "plugins/specclaw-review/lib/review_memory.py",
+  "plugins/specclaw-review/mcp/server.py",
+  "plugins/specclaw-review/tests/run-review-tests.sh"
+ ],
+ "final": false,
+ "findings": [
+  {
+   "class": "other",
+   "file": "plugins/specclaw-review/lib/review_memory.py",
+   "fp": "a6a5cccbc53e",
+   "in_delta": true,
+   "line": 174,
+   "message": "This is an instance fix for the compact() finding. The round only labels the output (the CLI prints the file name, the MCP description says '_repo.jsonl'). None of the three fixes the reviewer named was done: compact every file from _names(), enforce max_entries over the combined load(), or require --change. With no change given, compact still touches only _repo.jsonl. Retired/stale decay and the size cap never run on any per-change file unless the caller names each change by hand. The legacy findings.jsonl cannot be compacted at all, because _file() now refuses 'findings' in any case. Fix: with no change, loop over every file in _names() (and let the legacy file be compacted internally), or enforce max_entries over the combined store. Alternatively make --change required and fail without it.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B1",
+   "scenario": "Store holds findings.jsonl with 3000 stale entries plus 001-x.jsonl and 002-y.jsonl, each with retired entries. `specclaw-review memory compact` (or MCP memory_compact with no arguments) prints 'memory _repo.jsonl: 1 -> 1 entries'. The stale and retired entries in findings.jsonl, 001-x and 002-y are untouched and the combined store stays over max_entries. Nothing short of naming each change ever trims them, and the legacy file cannot be trimmed even by name.",
+   "severity": "major",
+   "unclassified": false
+  },
+  {
+   "carried": "fix not proven: the tests timed out at f4891614c5",
+   "class": "other",
+   "file": "plugins/specclaw-review/lib/review_memory.py",
+   "fp": "c78f0f8f5b58",
+   "in_delta": true,
+   "line": 174,
+   "message": "compact() now touches only one file: the --change file, or _repo.jsonl when no change is given. The size cap and the retired/stale decay no longer apply to the combined store. `specclaw-review memory compact` and the MCP `memory_compact` tool with no arguments compact only _repo.jsonl, never the per-change files or the legacy file. They still print a 'before -> after' count that looks like a whole-store result. Fix: with no change given, compact every file in _names(), or enforce max_entries over the combined load(), or require --change and fail when it is missing.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B1",
+   "scenario": "Memory holds 3000 entries across 001-a.jsonl, 002-b.jsonl and others, with several retired. Running `specclaw-review memory compact` with no flag prints 'memory: 0 -> 0 entries' and changes nothing. The cap of 2000 is never enforced and retired entries stay in the store.",
+   "severity": "major",
+   "unclassified": false
+  },
+  {
+   "carried": "fix not proven: the tests timed out at f4891614c5",
+   "class": "data-loss",
+   "file": "plugins/specclaw-review/lib/review_memory.py",
+   "fp": "cdc6cc3b6578",
+   "in_delta": true,
+   "line": 41,
+   "message": "_read() turns any OSError into an empty dict. A missing file and an unreadable or locked file look the same. put(), mark() and compact() then build their result from that empty dict and save() overwrites the change's file. Catch only FileNotFoundError as 'nothing there'. Let other errors propagate, or report them as unknown, so a failed read never leads to a rewrite.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B3",
+   "scenario": "On Windows an antivirus or other process holds 002-b.jsonl and open() raises PermissionError. `put` for change 002-b gets own={} and writes a file containing only the one new finding. All earlier lessons for that change are lost.",
+   "severity": "major",
+   "unclassified": false
+  }
+ ],
+ "fix_proof": {
+  "against": "66fe9877f1978b633a22d21ff0fbf6f5e43eb562",
+  "base": "66fe9877f1978b633a22d21ff0fbf6f5e43eb562",
+  "mode": "block",
+  "reason": "the tests timed out at f4891614c5",
+  "status": "not_proven",
+  "tests": [
+   "plugins/specclaw-review/tests/run-review-tests.sh"
+  ]
+ },
+ "head": "f4891614c530f4cc2e5ba8bc6148d2a472d3bcb8",
+ "impact": [
+  ".github/workflows/ci.yml",
+  ".github/workflows/fleet-image.yml",
+  "plugins/specclaw-bf/bin/specclaw-bf-domain-collect",
+  "plugins/specclaw-bf/tests/run-narration-gate-tests.sh",
+  "plugins/specclaw-bf/tests/run-prototype-byte-identity-tests.sh",
+  "plugins/specclaw-bf/tests/run-quality-tests.sh",
+  "plugins/specclaw-dash/hooks/core/scan.ts",
+  "plugins/specclaw-dash/tests/loops.spec.ts",
+  "plugins/specclaw-dash/tests/pane.test.tsx",
+  "plugins/specclaw-dash/tests/scan.spec.ts",
+  "plugins/specclaw-dash/tests/view.spec.ts",
+  "plugins/specclaw-fleet/lib/dispatch.sh",
+  "plugins/specclaw-fleet/lib/feature-run.sh",
+  "plugins/specclaw-fleet/lib/trigger.sh",
+  "plugins/specclaw-fleet/pipelines/dispatch-hosted.yml",
+  "plugins/specclaw-fleet/pipelines/dispatch.yml",
+  "plugins/specclaw-fleet/tests/cases/ac10_pipeline_refs.sh",
+  "plugins/specclaw-fleet/tests/cases/ac10_pipeline_script.sh",
+  "plugins/specclaw-fleet/tests/cases/ac11_config.sh",
+  "plugins/specclaw-fleet/tests/cases/ac15_delivery.sh"
+ ],
+ "model": "sonnet",
+ "passes": [
+  "review"
+ ],
+ "prompt_chars": 26706,
+ "round": 2,
+ "since": "66fe987",
+ "status": "open",
+ "system_chars": 11855,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798400157,
+ "ts_start": 1798394179
+}
