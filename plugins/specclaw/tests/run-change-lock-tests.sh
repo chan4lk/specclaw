@@ -265,17 +265,21 @@ echo
 # holder. A stale lock without --force and a lock with a dead pid but a fresh
 # timestamp (pid is diagnostic only) must end with none. The last three rows run
 # none, degenerate and stale --force with claim_guard removed and must end with
-# more than one in every round: the controls. More than one holder needs racers
-# inside the window together, so a run where the racers did not overlap (late
-# starters on a loaded host) fails its control instead of passing unraced.
+# more than one in every round: the controls, which show the harness sees a
+# double claim on each clear-then-claim path. In a control every racer reaches
+# the claim, so the gate opens only once all 8 have: each racer holds a flock(2)
+# on its own arrival file from before it starts, the shim drops it at the claim,
+# and the harness takes each file in turn. A racer that dies first drops it by
+# exiting and fails the round on its attempt count; no wait has a timeout.
 # The racers run with a `mkdir` shim that behaves as uutils coreutils 0.10.0
 # does (exists check, then mkdir(2), EEXIST on a directory counts as success),
 # with the flock(2) start gate between the check and mkdir(2). Every racer that
 # reaches the claim before the gate opens is then inside that window together.
 # The shim marks each racer that attempts a claim, and every round must show 8:
-# a racer that never reached the claim fails the round. No wait for "all 8 at
-# the gate": with the guard only the winner reaches the gate (the rest wait on
-# the guard), so that wait could only end in a timeout. An atomic mkdir would
+# a racer that never reached the claim fails the round. The guarded rows open
+# the gate after a fixed start wait, not on arrivals: with the guard only the
+# winner reaches the claim while the rest wait on the guard, so "all 8 arrived"
+# never holds there. An atomic mkdir would
 # not save an unguarded lock either: `meta.json` is written after `mkdir .lock`,
 # and a racer that sees `.lock` without it clears it as degenerate and claims it.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -288,6 +292,7 @@ cat > "$WORK/c7/shim/mkdir" <<'EOF'
 #!/usr/bin/env bash
 [[ "$1" == -p ]] && exec "$REAL_MKDIR" "$@"
 : > "$RACER"
+[[ -z "${ARRIVE:-}" ]] || perl -MFcntl=:flock -e 'open(my $f, ">&=", 8) or exit 1; flock($f, LOCK_UN) or exit 1' || exit 1
 [[ -e "$1" ]] && { echo "mkdir: cannot create directory '$1': File exists" >&2; exit 1; }
 perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; flock($f, LOCK_SH) or exit 1' "$GATE7" || exit 1
 "$REAL_MKDIR" "$1" 2>/dev/null || [[ -d "$1" ]]
@@ -309,7 +314,7 @@ for row in "none||$LOCK|1" "degenerate||$LOCK|1" "stale|--force|$LOCK|1" \
   [[ "$script" == "$NOGUARD" ]] && label="$label, claim_guard removed"
   bad7=""
   for (( r = 1; r <= 10; r++ )); do
-    rm -rf "$L7" "$WORK"/c7/r* "$WORK"/c7/a*
+    rm -rf "$L7" "$WORK"/c7/r* "$WORK"/c7/a* "$WORK"/c7/b.*
     case "$state" in
       degenerate) mkdir "$L7" ;;
       stale) mkdir "$L7"
@@ -320,15 +325,27 @@ for row in "none||$LOCK|1" "degenerate||$LOCK|1" "stale|--force|$LOCK|1" \
     exec 7<"$GATE7"
     perl -MFcntl=:flock -e 'open(my $f, "<&=", 7) or exit 1; flock($f, LOCK_EX) or exit 1'
     pids7=()
+    arrive=""; [[ "$script" == "$NOGUARD" ]] && arrive=1
     for (( i = 1; i <= 8; i++ )); do
+      if [[ -n "$arrive" ]]; then
+        exec 8>"$WORK/c7/b.$i"
+        perl -MFcntl=:flock -e 'open(my $f, ">&=", 8) or exit 1; flock($f, LOCK_EX) or exit 1'
+      fi
       ( exec 7<&-
         # shellcheck disable=SC2086  # $flags is empty or one flag
-        RACER="$WORK/c7/a.$i" GATE7="$GATE7" REAL_MKDIR="$REAL_MKDIR" PATH="$WORK/c7/shim:$PATH" \
+        ARRIVE="$arrive" RACER="$WORK/c7/a.$i" GATE7="$GATE7" REAL_MKDIR="$REAL_MKDIR" PATH="$WORK/c7/shim:$PATH" \
           "$script" "$S7" acquire c7 --phase build $flags >/dev/null 2>&1
         echo "$?" > "$WORK/c7/r.$i" ) &
       pids7+=("$!")
+      [[ -z "$arrive" ]] || exec 8>&-  # the racer's copy holds the arrival lock now
     done
-    sleep 0.3  # start gate: lets the racers reach it; racers that miss it fail the controls
+    if [[ -n "$arrive" ]]; then
+      for (( i = 1; i <= 8; i++ )); do
+        perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; flock($f, LOCK_SH) or exit 1' "$WORK/c7/b.$i"
+      done
+    else
+      sleep 0.3  # start gate: lets the racers reach it; a late racer only races less
+    fi
     exec 7<&-
     wait "${pids7[@]}"
     won=$(grep -lx 0 "$WORK"/c7/r.* | wc -l); won=$((won))

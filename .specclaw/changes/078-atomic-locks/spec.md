@@ -41,9 +41,10 @@ grant the same lock to two acquirers. This change makes each acquire one atomic 
   without `meta.json`) and a stale lock with `--force` must end with exactly one `acquire`
   exiting 0; a stale lock without `--force` and a dead-pid lock with a fresh timestamp must end
   with none. Controls: the none, degenerate and stale `--force` rows, and the browser case, run
-  again with `claim_guard` removed and must end with more than one holder in every round. More
-  than one holder needs racers inside the window together, so a run where the racers did not
-  overlap fails its control.
+  again with `claim_guard` removed and must end with more than one holder in every round. In a
+  control the gate opens only once all 8 racers reached the claim: each holds a `flock(2)` on its
+  own arrival file that the shim drops at the claim (or exiting drops), and the harness takes each
+  in turn. No wait in either case has a timeout.
 
 ### Non-Functional Requirements
 

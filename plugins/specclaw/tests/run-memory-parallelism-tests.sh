@@ -276,8 +276,13 @@ echo
 # the gate opens is inside the window together. The shim marks each racer that
 # attempts a claim, and every round must show 8: a racer that never reached the
 # claim fails the round. The control runs the same rounds with claim_guard
-# removed and must show more than one holder in every round: that needs racers
-# inside the window together, so a run where they did not overlap fails it.
+# removed and must show more than one holder in every round, so the harness is
+# shown to see a double claim. In the control every racer reaches the claim, so
+# its gate opens only once all 8 have: each racer holds a flock(2) on its own
+# arrival file from before it starts, the shim drops it at the claim, and the
+# harness takes each in turn (a racer that dies drops it by exiting and fails
+# the round on its attempt count). The guarded run keeps a fixed start wait:
+# with the guard only the winner reaches the claim, so "all 8 arrived" never holds.
 echo "--- Case 7 (078): racing acquirers on one slot, exactly one holder ---"
 gate7="$WORK/race/gate"
 mkdir -p "$WORK/race/shim"
@@ -286,6 +291,7 @@ cat > "$WORK/race/shim/mkdir" <<'EOF'
 #!/usr/bin/env bash
 [[ "$1" == -p ]] && exec "$REAL_MKDIR" "$@"
 : > "$RACER"
+[[ -z "${ARRIVE:-}" ]] || perl -MFcntl=:flock -e 'open(my $f, ">&=", 8) or exit 1; flock($f, LOCK_UN) or exit 1' || exit 1
 [[ -e "$1" ]] && { echo "mkdir: cannot create directory '$1': File exists" >&2; exit 1; }
 perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; flock($f, LOCK_SH) or exit 1' "$GATE7" || exit 1
 "$REAL_MKDIR" "$1" 2>/dev/null || [[ -d "$1" ]]
@@ -295,9 +301,9 @@ REAL_MKDIR="$(command -v mkdir)"
 noguard7="$WORK/race/specclaw-browser-lock-noguard"
 perl -pe 's/^claim_guard\(\) \{$/claim_guard() { return 0; }\nclaim_guard_removed() {/' "$LOCK" > "$noguard7"
 grep -q '^claim_guard() { return 0; }$' "$noguard7" || fail "078 guard-removed script was not built"
-# race7 <script> <name> <holders: 1 or 2+>
+# race7 <script> <name> <holders: 1 or 2+> [arrive: open the gate once all 8 reached the claim]
 race7() {
-  local script="$1" name="$2" want="$3" bad7="" r i l7 won tried ok pids7
+  local script="$1" name="$2" want="$3" arrive="${4:-}" bad7="" r i l7 won tried ok pids7
   for (( r = 1; r <= 40; r++ )); do
     l7="$WORK/race/$name$r/.specclaw"  # a fresh pool per round: its first claim races hardest
     mkdir -p "$l7"
@@ -306,13 +312,24 @@ race7() {
     perl -MFcntl=:flock -e 'open(my $f, "<&=", 7) or exit 1; flock($f, LOCK_EX) or exit 1'
     pids7=()
     for (( i = 1; i <= 8; i++ )); do
+      if [[ -n "$arrive" ]]; then
+        exec 8>"$WORK/race/b$name$r.$i"
+        perl -MFcntl=:flock -e 'open(my $f, ">&=", 8) or exit 1; flock($f, LOCK_EX) or exit 1'
+      fi
       ( exec 7<&-
-        export SPECCLAW_BROWSER_LOCK_TIMEOUT=0 RACER="$WORK/race/a$name$r.$i" GATE7="$gate7" REAL_MKDIR PATH="$WORK/race/shim:$PATH"
+        export SPECCLAW_BROWSER_LOCK_TIMEOUT=0 ARRIVE="$arrive" RACER="$WORK/race/a$name$r.$i" GATE7="$gate7" REAL_MKDIR PATH="$WORK/race/shim:$PATH"
         # shellcheck source=/dev/null
         . "$script" "$l7" acquire > "$WORK/race/r$name$r.$i" 2>/dev/null ) &
       pids7+=("$!")
+      [[ -z "$arrive" ]] || exec 8>&-  # the racer's copy holds the arrival lock now
     done
-    sleep 0.3  # start gate: lets the racers reach it; racers that miss it fail the control
+    if [[ -n "$arrive" ]]; then
+      for (( i = 1; i <= 8; i++ )); do
+        perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; flock($f, LOCK_SH) or exit 1' "$WORK/race/b$name$r.$i"
+      done
+    else
+      sleep 0.3  # start gate: lets the racers reach it; a late racer only races less
+    fi
     exec 7<&-
     wait "${pids7[@]}"
     won=$(cat "$WORK/race/r$name$r".* | grep -cx slot-1); won=$((won))
@@ -331,7 +348,7 @@ race7() {
   fi
 }
 race7 "$LOCK" guarded 1
-race7 "$noguard7" claim_guard-removed 2+
+race7 "$noguard7" claim_guard-removed 2+ arrive
 echo
 
 echo "=================================================="

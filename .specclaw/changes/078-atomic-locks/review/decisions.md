@@ -13,11 +13,15 @@ racer that attempts a claim and each round must show 8 attempts; a guard-removed
 than one holder; rows for a stale lock without --force and a dead-pid lock (both must end with none).
 The browser-lock case got the same shim exit and attempt check.
 
-## Round 4, B7 again: arrival markers plus a timed wait before the gate, in the control rows (declined)
+## Round 4, B7 again: arrival markers plus a timed wait before the gate, in the control rows (taken without the timeout)
 
-Declined for the reasons above: a wait with a timeout in a test is what the round-3 decision ruled out.
-Taken instead (round 5), what the finding names as the proof of a real race: a guard-removed control for every starting state
-that must end with one holder (none, degenerate, stale `--force`) and for the browser case. Each control
-runs the same shim, gate and start wait, and must show more than one holder in every round. Two holders
-need two racers inside the window together, so a run where the racers did not overlap fails its control
-and the suite fails. No timeout and no polling are needed for that.
+Taken in round 5, without the timeout and without polling:
+- A guard-removed control for every starting state that must end with one holder (none, degenerate,
+  stale `--force`) and for the browser case, each wanting more than one holder in every round.
+- In the controls the gate opens only once all 8 racers reached the claim. Each racer holds an
+  exclusive flock(2) on its own arrival file, taken by the harness before the racer starts and
+  inherited by it. The shim drops it at the claim. The harness takes each file with LOCK_SH in turn.
+  A racer that dies first drops the lock by exiting, and the round fails on its attempt count. No
+  wait can hang and none has a timeout.
+- The guarded rows keep the fixed start wait. With `claim_guard`, only the winner reaches the claim
+  while the rest wait on the guard, so "all 8 arrived" never holds there (the round-3 reason).
