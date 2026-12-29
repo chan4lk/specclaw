@@ -1,0 +1,89 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 0,
+  "minor": 1
+ },
+ "escalated": [],
+ "files": [
+  "plugins/specclaw/tests/run-memory-parallelism-tests.sh"
+ ],
+ "final": false,
+ "findings": [
+  {
+   "class": "other",
+   "file": "plugins/specclaw/tests/run-memory-parallelism-tests.sh",
+   "fp": "980705fa7f14",
+   "in_delta": true,
+   "line": 375,
+   "message": "The 'racer SIGKILLed' row kills with `kill -KILL \"$ARRIVE\"`, and the 'grandchild' row writes the pid through `$RACER` inside `bash -c '...'`. The diff does not show what `$ARRIVE` holds. The arrival argument passed to racer7 is a file path (`leaka.$i`), so `$ARRIVE` is probably a path and not a pid. If so, `kill` fails, the leaker carries on to `exit 3`, and the row duplicates the plain 'child' row. The failed `kill` has no error check. `$RACER` also has to be exported for the inner bash. Otherwise the leak pid goes to `./.leak` and the `sleep 600` is never recorded for cleanup. Kill the racer with its real pid (`$$` or `$BASHPID` in the leaker, or a pid the harness records). Assert that the kill worked (the racer's pid is gone). Export `RACER` or pass it to the inner bash explicitly.",
+   "original_severity": "minor",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B2",
+   "scenario": "racer7 'racer SIGKILLed' row, `$ARRIVE` is the arrival file path -> `kill -KILL` prints an error, the racer exits 3 normally, and the row passes without ever testing a SIGKILLed racer.",
+   "severity": "minor",
+   "unclassified": false
+  }
+ ],
+ "fix_proof": {
+  "against": "bbe3f2a9372880d22c5d4788d22c256b154fbd38",
+  "base": "1e0cfe801909525e912b968c948b80259380a695",
+  "here": "the tests timed out at 51037bd343",
+  "mode": "block",
+  "reason": "recorded run elsewhere: 2 test file(s) fail on bbe3f2a937 and pass on f2b1c2f320 (WSL Ubuntu 26.04 (uutils mkdir 0.10.0), clean git-archive trees (LF): bash plugins/specclaw/tests/run-change-lock-tests.sh; bash plugins/specclaw/tests/run-memory-parallelism-tests.sh. bbe3f2a code + f2b1c2f tests: rc=1 (40/4, 25/2: guarded race rows 2-8 holders; bbe3f2a has no claim_guard). f2b1c2f: rc=0 (43/0, 26/0; leaked child, grandchild, racer SIGKILLed, racer arrived rows 0/8 held, fd-inherited controls 8/8). B12 pre-fix harness (f2b1c2f tests with the 84e790e arrival harness put back: acquirer inherits fd 8, shim LOCK_UN): rc=1 (39/4, 22/4): leaked child, grandchild and racer SIGKILLed rows 8/8 held; the arrived control reads 0/8 since LOCK_UN drops the lock for every holder.)",
+  "recorded": {
+   "commands": [
+    "WSL Ubuntu 26.04 (uutils mkdir 0.10.0), clean git-archive trees (LF): bash plugins/specclaw/tests/run-change-lock-tests.sh; bash plugins/specclaw/tests/run-memory-parallelism-tests.sh. bbe3f2a code + f2b1c2f tests: rc=1 (40/4, 25/2: guarded race rows 2-8 holders; bbe3f2a has no claim_guard). f2b1c2f: rc=0 (43/0, 26/0; leaked child, grandchild, racer SIGKILLed, racer arrived rows 0/8 held, fd-inherited controls 8/8). B12 pre-fix harness (f2b1c2f tests with the 84e790e arrival harness put back: acquirer inherits fd 8, shim LOCK_UN): rc=1 (39/4, 22/4): leaked child, grandchild and racer SIGKILLed rows 8/8 held; the arrived control reads 0/8 since LOCK_UN drops the lock for every holder."
+   ],
+   "failed_on": "bbe3f2a9372880d22c5d4788d22c256b154fbd38",
+   "passed_on": "f2b1c2f3203dfe62a748b15e6f0c0455fd2c877f",
+   "tests": [
+    "plugins/specclaw/tests/run-change-lock-tests.sh",
+    "plugins/specclaw/tests/run-memory-parallelism-tests.sh"
+   ],
+   "ts": 1798557645
+  },
+  "status": "proven",
+  "tests": [
+   "plugins/specclaw/tests/run-change-lock-tests.sh",
+   "plugins/specclaw/tests/run-memory-parallelism-tests.sh"
+  ]
+ },
+ "head": "51037bd343322fd3ce94d4fb880ee20b3aaebc2d",
+ "impact": [
+  "plugins/specclaw-bf/bin/specclaw-bf-bootstrap",
+  "plugins/specclaw-bf/bin/specclaw-bf-clarify",
+  "plugins/specclaw-bf/bin/specclaw-bf-prototype",
+  "plugins/specclaw-bf/bin/specclaw-bf-quality-collect",
+  "plugins/specclaw-bf/bin/specclaw-bf-rebuild-collect",
+  "plugins/specclaw-bf/bin/specclaw-bf-replay",
+  "plugins/specclaw-bf/tests/run-narration-gate-tests.sh",
+  "plugins/specclaw-bf/tests/run-quality-tests.sh",
+  "plugins/specclaw-extras/bin/specclaw-party",
+  "plugins/specclaw-extras/tests/run-party-tests.sh",
+  "plugins/specclaw-fleet/tests/cases/ac10_pipeline_refs.sh",
+  "plugins/specclaw-fleet/tests/cases/ac14_dispatch_inputs.sh",
+  "plugins/specclaw-fleet/tests/cases/ac16_doctor.sh",
+  "plugins/specclaw-fleet/tests/cases/ac20_context_resume.sh",
+  "plugins/specclaw-fleet/tests/cases/ac21_resume_pending_image.sh",
+  "plugins/specclaw-fleet/tests/cases/ac22_settings.sh",
+  "plugins/specclaw-fleet/tests/cases/ac24_status.sh",
+  "plugins/specclaw-fleet/tests/cases/ac28_pr_target.sh",
+  "plugins/specclaw-fleet/tests/cases/ac29_feature_state.sh",
+  "plugins/specclaw-fleet/tests/cases/ac32_feature_delivery.sh"
+ ],
+ "model": "sonnet",
+ "passes": [
+  "review"
+ ],
+ "prompt_chars": 23523,
+ "round": 9,
+ "since": "e5311ff",
+ "status": "clean",
+ "system_chars": 12422,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798560282,
+ "ts_start": 1798557667
+}
