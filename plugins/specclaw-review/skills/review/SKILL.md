@@ -31,10 +31,12 @@ Tools: the `specclaw-review` MCP server (`review_run`, `review_verdict`, `memory
      automatically.
    - **Fix proof** (`review.fix_proof`, default `warn`). That `--since` round first checks the fix: the test
      files the change's own commits added or changed since the pre-fix commit (by `review.test_paths`, with
-     common defaults; tests a base-branch merge brought in are left out) run with `review.test_command`
-     (`{files}` expands to them) in a clean checkout of the pre-fix commit, where they must fail, and of
-     HEAD, where they must pass. Set `test_command`, for example `test_command: "pytest -q {files}"` or
-     `"bash {files}"`.
+     common defaults) run with `review.test_command` (`{files}` expands to them) in a clean checkout of the
+     pre-fix commit, where they must fail, and of HEAD, where they must pass. Only files in the change's own
+     diff against the merge-base with the base branch count, plus files the change had touched at the
+     pre-fix commit, so tests a base-branch merge brought in never run. With no merge-base with the base
+     branch nothing runs and the round is `not proven: <reason>`. Set `test_command`, for example
+     `test_command: "pytest -q {files}"` or `"bash {files}"`.
      - `failed: <reason>`: the tests ran here and pass on the pre-fix commit, so they prove nothing. Write a
        test that fails without the fix. Nothing overrides a failed proof.
      - `not proven: <reason>`: the proof could not be made here: no `test_command`, no changed test, or the

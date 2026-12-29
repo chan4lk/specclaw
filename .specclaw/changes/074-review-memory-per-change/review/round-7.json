@@ -1,0 +1,141 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 4,
+  "minor": 0
+ },
+ "escalated": [
+  "e95d5df52e9c",
+  "80c01df1ff0e",
+  "4f28a45f1043",
+  "bba476a5051c"
+ ],
+ "files": [
+  "plugins/specclaw-dash/README.md",
+  "plugins/specclaw-dash/hooks/core/actions.ts",
+  "plugins/specclaw-dash/hooks/register.tsx",
+  "plugins/specclaw-dash/tests/actions.spec.ts",
+  "plugins/specclaw-dash/tests/pane.test.tsx",
+  "plugins/specclaw-review/bin/specclaw-review",
+  "plugins/specclaw-review/lib/review_core.py",
+  "plugins/specclaw-review/lib/review_memory.py",
+  "plugins/specclaw-review/mcp/server.py",
+  "plugins/specclaw-review/skills/learn/SKILL.md",
+  "plugins/specclaw-review/templates/claude-rule.md",
+  "plugins/specclaw-review/tests/run-review-tests.sh"
+ ],
+ "final": false,
+ "findings": [
+  {
+   "class": "other",
+   "file": "plugins/specclaw-review/.claude-plugin/plugin.json",
+   "fp": "e95d5df52e9c",
+   "in_delta": true,
+   "line": 1,
+   "message": "The round-5 R1 finding is not fixed. This diff changes plugin code and CLI/MCP behaviour in plugins/specclaw-review and plugins/specclaw-dash. `learn` now requires `--change`, `memory_put` requires `change`, the dash approve/reject actions take a change, and `_repo` is refused as a change name. It touches no version field. Bump every plugins/*/.claude-plugin/plugin.json, every plugins/*/.codex-plugin/plugin.json and every plugins[] entry in .claude-plugin/marketplace.json to the same new version.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "R1",
+   "scenario": "Install the plugin from the marketplace after merge. The version is unchanged, so installed copies are not updated. Existing callers of `specclaw-review learn --apply <fp>` and `memory_put` with no change keep running the old code, or hit the new refusal with no version signal.",
+   "severity": "major",
+   "unclassified": false
+  },
+  {
+   "carried": "fix not proven: the changed tests fail on HEAD (exit 1)",
+   "class": "other",
+   "file": "plugins/specclaw-review/.claude-plugin/plugin.json",
+   "fp": "80c01df1ff0e",
+   "in_delta": true,
+   "line": 1,
+   "message": "The diff changes plugin code and behaviour under plugins/specclaw-review (CLI `learn --change`, memory writers, MCP schema) and plugins/specclaw-dash (actions, pane), but it touches no version field. No plugins/*/.claude-plugin/plugin.json, plugins/*/.codex-plugin/plugin.json or .claude-plugin/marketplace.json entry is bumped. All of them must move together to the same new version.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "R1",
+   "scenario": "Users on the previously released version get no update. `specclaw-review learn --apply <fp>` without `--change` and MCP `memory_put` without `change` are now refused, so an installed older dash pane that sends the old command fails against the new CLI. The version string is identical before and after, so nothing signals the incompatible change.",
+   "severity": "major",
+   "unclassified": false
+  },
+  {
+   "carried": "fix not proven: the changed tests fail on HEAD (exit 1)",
+   "class": "other",
+   "file": "plugins/specclaw-review/lib/review_memory.py",
+   "fp": "4f28a45f1043",
+   "in_delta": true,
+   "line": 200,
+   "message": "The per-change split stops two branches from editing the same file only for put. mark() defaults to change=\"\", and both callers (review_core.py:304 learn_apply and :314 learn_reject) call it with no change, so every mark from any branch rewrites the shared _repo.jsonl. MCP memory_put with no change also writes _repo.jsonl (AC-5). The repo has no .gitattributes union driver for .specclaw/review-memory, although the _read docstring assumes one. Fix: make the learn paths write a per-change or per-mark file, or make mark require a change, as compact now does. Add a two-branch merge test for learn --apply/--reject like the AC-1 test.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B1",
+   "scenario": "From main with no _repo.jsonl: on branch a run `specclaw-review learn --reject <fp1>`, on branch b run `specclaw-review learn --apply <fp2>`, commit both, then `git merge b` into a. The result is an add/add conflict on .specclaw/review-memory/_repo.jsonl. FR-1 promises the merge is clean.",
+   "severity": "major",
+   "unclassified": false
+  },
+  {
+   "carried": "fix not proven: the changed tests fail on HEAD (exit 1)",
+   "class": "other",
+   "file": "plugins/specclaw-review/lib/review_memory.py",
+   "fp": "bba476a5051c",
+   "in_delta": true,
+   "line": 181,
+   "message": "compact() requires a change but does not check that the change's file exists. _read returns {} for a missing file and save() then writes it, so a misspelled or nonexistent change reports success (\"0 -> 0 entries\") and creates a new empty memory file that gets committed. mark() with no hits has the same flaw: it still writes the file. Fix: refuse compact when the change's file does not exist, and skip the save in mark when nothing was hit.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B6",
+   "scenario": "`specclaw-review memory compact --change 074-reveiw` (a typo) exits 0, prints `memory 074-reveiw.jsonl: 0 -> 0 entries`, and creates an empty .specclaw/review-memory/074-reveiw.jsonl. The real 074 file is left uncompacted.",
+   "severity": "major",
+   "unclassified": false
+  }
+ ],
+ "fix_proof": {
+  "against": "5c859a6f6006972f9898f6004895362a27f2c43c",
+  "base": "5c859a6f6006972f9898f6004895362a27f2c43c",
+  "mode": "block",
+  "reason": "the changed tests fail on HEAD (exit 1)",
+  "status": "not_proven",
+  "tests": [
+   "plugins/specclaw-dash/tests/actions.spec.ts",
+   "plugins/specclaw-dash/tests/pane.test.tsx",
+   "plugins/specclaw-review/tests/run-review-tests.sh"
+  ]
+ },
+ "head": "70a97d1b23926b5c25a01ef75e8cf50133b2c6af",
+ "impact": [
+  ".claude-plugin/marketplace.json",
+  ".github/workflows/ci.yml",
+  ".github/workflows/fleet-image.yml",
+  "plugins/specclaw-bf/bin/specclaw-bf-domain-collect",
+  "plugins/specclaw-bf/bin/specclaw-bf-e2e-run",
+  "plugins/specclaw-bf/tests/run-bf-e2e-run-tests.sh",
+  "plugins/specclaw-bf/tests/run-narration-gate-tests.sh",
+  "plugins/specclaw-bf/tests/run-prototype-byte-identity-tests.sh",
+  "plugins/specclaw-bf/tests/run-quality-tests.sh",
+  "plugins/specclaw-dash/.claude-plugin/plugin.json",
+  "plugins/specclaw-dash/hooks/act.ts",
+  "plugins/specclaw-dash/hooks/core/scan.ts",
+  "plugins/specclaw-dash/tests/loops.spec.ts",
+  "plugins/specclaw-dash/tests/scan.spec.ts",
+  "plugins/specclaw-dash/types/index.d.ts",
+  "plugins/specclaw-extras/tests/run-debug-protocol-tests.sh",
+  "plugins/specclaw-sync/bin/specclaw-auth-azdo",
+  "plugins/specclaw-sync/bin/specclaw-auth-jira",
+  "plugins/specclaw/bin/specclaw-browser-lock",
+  "plugins/specclaw/bin/specclaw-verify"
+ ],
+ "model": "sonnet",
+ "passes": [
+  "review"
+ ],
+ "prompt_chars": 54132,
+ "round": 7,
+ "since": "5c859a6",
+ "status": "escalate",
+ "system_chars": 11868,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798414604,
+ "ts_start": 1798414180
+}

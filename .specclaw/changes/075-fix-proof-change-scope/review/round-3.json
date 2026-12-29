@@ -1,0 +1,64 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 1,
+  "minor": 0
+ },
+ "escalated": [],
+ "files": [
+  ".claude-plugin/marketplace.json",
+  "plugins/specclaw-bf/.claude-plugin/plugin.json",
+  "plugins/specclaw-bf/.codex-plugin/plugin.json",
+  "plugins/specclaw-dash/.claude-plugin/plugin.json",
+  "plugins/specclaw-dash/.codex-plugin/plugin.json",
+  "plugins/specclaw-extras/.claude-plugin/plugin.json",
+  "plugins/specclaw-extras/.codex-plugin/plugin.json",
+  "plugins/specclaw-fleet/.claude-plugin/plugin.json",
+  "plugins/specclaw-fleet/.codex-plugin/plugin.json",
+  "plugins/specclaw-review/.claude-plugin/plugin.json",
+  "plugins/specclaw-review/.codex-plugin/plugin.json",
+  "plugins/specclaw-review/lib/review_core.py",
+  "plugins/specclaw-review/skills/review/SKILL.md",
+  "plugins/specclaw-review/tests/run-review-tests.sh",
+  "plugins/specclaw-sync/.claude-plugin/plugin.json",
+  "plugins/specclaw-sync/.codex-plugin/plugin.json",
+  "plugins/specclaw/.claude-plugin/plugin.json",
+  "plugins/specclaw/.codex-plugin/plugin.json"
+ ],
+ "final": true,
+ "findings": [
+  {
+   "class": "other",
+   "file": "plugins/specclaw-review/lib/review_core.py",
+   "fp": "c85c085167fc",
+   "in_delta": true,
+   "line": 795,
+   "message": "`own` is the net diff merge-base..HEAD, so it only shows files that still differ from the base branch. A real code fix that puts a file back to the base-branch version drops out of `own`. `code_fix` then reads False, and the round is judged as test-only on the merge-base. On that commit the buggy code does not exist yet, so the new test passes there and the proof reports not_proven. The fix covers code from a base-branch merge or cherry-pick, but it misses code the change wrote and the fix then reverted. Fix: also treat a file as the change's own if the change had touched it at `base`, i.e. it is in `git diff --name-only $(merge-base <base_branch> base)..base`. This still leaves out c.py in the cherry-pick case, because c.py is not in the change's diff at H1. Add this case to the test table.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B1",
+   "scenario": "The change's round-1 commit edits a.py from `return a + 1` to `return a + 2`, and the reviewer reports a major. The fix round sets a.py back to `return a + 1`, matching main, and adds tests/check_fix.sh, which runs `grep -q 'a + 1' a.py`. a.py is in base..HEAD but not in mb..HEAD, so code_fix=False and at=mb. The test passes on mb, so the result is fix_proof not_proven, the major is carried and rc=1. Expected: the proof runs against base (H1), where the test fails, and against HEAD, where it passes, giving proven.",
+   "severity": "major",
+   "unclassified": false
+  }
+ ],
+ "head": "38ac3f684438778572926267ffd213276e71dbbe",
+ "impact": [
+  "plugins/specclaw-review/bin/specclaw-review",
+  "plugins/specclaw-review/mcp/server.py"
+ ],
+ "model": "opus",
+ "passes": [
+  "review"
+ ],
+ "prompt_chars": 31326,
+ "round": 3,
+ "since": null,
+ "status": "open",
+ "system_chars": 11888,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798441746,
+ "ts_start": 1798441694
+}

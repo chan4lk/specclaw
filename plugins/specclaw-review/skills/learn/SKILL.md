@@ -15,8 +15,9 @@ Rules are never written silently. Every write needs the human's yes.
 2. Show the list to the user. For each lesson, ask whether a **guard test** (an automated check) would be better
    than a prose rule. A guard is what actually changes behaviour; a rule only reminds the reviewer. If they want
    a guard, propose it as a new change instead.
-3. On a yes, run `specclaw-review learn --apply <fp> [<fp>…]`. That appends `L<n>` rules to
-   `.specclaw/review/rules/learned.md` and marks those lessons `ruled`.
+3. On a yes, run `specclaw-review learn --apply <fp> [<fp>…] --change <change>`. That appends `L<n>` rules to
+   `.specclaw/review/rules/learned.md` and marks those lessons `ruled` in that change's memory file
+   (`--reject` takes `--change` too). Name the change you are working on; a missing change is refused.
 
 ## Bootstrap from existing files
 
