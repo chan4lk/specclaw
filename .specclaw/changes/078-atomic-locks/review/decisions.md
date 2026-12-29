@@ -51,3 +51,9 @@ hang.
 - fd 8 is inherited only by the racer's foreground children (the shim, perl, date, hostname), which the
   racer waits for. None runs in the background, so none outlives the racer by more than its own short
   run. A child that hangs would hang the racer's `wait` the same way, with or without the arrival lock.
+
+## B12: the decline of the arrival-wait timeout, owner accepted 2026-12-29
+
+The owner accepted the decline of B12 on 2026-12-29, under the standing rule: no timeouts and no raised
+caps, fixes go to the root cause. If a later round or the final pass raises B12 again, it is this decided
+item, not a new major.
