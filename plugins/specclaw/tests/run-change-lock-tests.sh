@@ -268,9 +268,11 @@ echo
 # more than one in every round: the controls, which show the harness sees a
 # double claim on each clear-then-claim path. In a control every racer reaches
 # the claim, so the gate opens only once all 8 have: each racer holds a flock(2)
-# on its own arrival file from before it starts, the shim drops it at the claim,
-# and the harness takes each file in turn. A racer that dies first drops it by
-# exiting and fails the round on its attempt count; no wait has a timeout.
+# on its own arrival file from before it starts, the shim drops it inside the
+# window (after the exists check, before the gate), and the harness takes each
+# file in turn. A racer that exits first (it died, or it was refused) drops it
+# by exiting; no wait has a timeout. A gate or arrival flock the harness could
+# not take fails the round as not raced.
 # The racers run with a `mkdir` shim that behaves as uutils coreutils 0.10.0
 # does (exists check, then mkdir(2), EEXIST on a directory counts as success),
 # with the flock(2) start gate between the check and mkdir(2). Every racer that
@@ -279,9 +281,9 @@ echo
 # a racer that never reached the claim fails the round. The guarded rows open
 # the gate after a fixed start wait, not on arrivals: with the guard only the
 # winner reaches the claim while the rest wait on the guard, so "all 8 arrived"
-# never holds there. An atomic mkdir would
-# not save an unguarded lock either: `meta.json` is written after `mkdir .lock`,
-# and a racer that sees `.lock` without it clears it as degenerate and claims it.
+# never holds there. An atomic mkdir would not save an unguarded lock either:
+# `meta.json` is written after `mkdir .lock`, and a racer that sees `.lock`
+# without it clears it as degenerate and claims it.
 # ─────────────────────────────────────────────────────────────────────────────
 echo "--- Case 7: racing acquirers ---"
 S7="$WORK/c7/.specclaw"
@@ -292,8 +294,8 @@ cat > "$WORK/c7/shim/mkdir" <<'EOF'
 #!/usr/bin/env bash
 [[ "$1" == -p ]] && exec "$REAL_MKDIR" "$@"
 : > "$RACER"
-[[ -z "${ARRIVE:-}" ]] || perl -MFcntl=:flock -e 'open(my $f, ">&=", 8) or exit 1; flock($f, LOCK_UN) or exit 1' || exit 1
 [[ -e "$1" ]] && { echo "mkdir: cannot create directory '$1': File exists" >&2; exit 1; }
+[[ -z "${ARRIVE:-}" ]] || perl -MFcntl=:flock -e 'open(my $f, ">&=", 8) or exit 1; flock($f, LOCK_UN) or exit 1' || exit 1
 perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; flock($f, LOCK_SH) or exit 1' "$GATE7" || exit 1
 "$REAL_MKDIR" "$1" 2>/dev/null || [[ -d "$1" ]]
 EOF
@@ -323,13 +325,14 @@ for row in "none||$LOCK|1" "degenerate||$LOCK|1" "stale|--force|$LOCK|1" \
                 echo "{\"pid\":$dead7,\"phase\":\"build\",\"started_at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"host\":\"$(hostname)\"}" > "$L7/meta.json" ;;
     esac
     exec 7<"$GATE7"
-    perl -MFcntl=:flock -e 'open(my $f, "<&=", 7) or exit 1; flock($f, LOCK_EX) or exit 1'
+    gate=1  # 0 when the harness could not hold the gate or take an arrival file: the round did not race
+    perl -MFcntl=:flock -e 'open(my $f, "<&=", 7) or exit 1; flock($f, LOCK_EX) or exit 1' || gate=0
     pids7=()
     arrive=""; [[ "$script" == "$NOGUARD" ]] && arrive=1
     for (( i = 1; i <= 8; i++ )); do
       if [[ -n "$arrive" ]]; then
         exec 8>"$WORK/c7/b.$i"
-        perl -MFcntl=:flock -e 'open(my $f, ">&=", 8) or exit 1; flock($f, LOCK_EX) or exit 1'
+        perl -MFcntl=:flock -e 'open(my $f, ">&=", 8) or exit 1; flock($f, LOCK_EX) or exit 1' || gate=0
       fi
       ( exec 7<&-
         # shellcheck disable=SC2086  # $flags is empty or one flag
@@ -341,7 +344,7 @@ for row in "none||$LOCK|1" "degenerate||$LOCK|1" "stale|--force|$LOCK|1" \
     done
     if [[ -n "$arrive" ]]; then
       for (( i = 1; i <= 8; i++ )); do
-        perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; flock($f, LOCK_SH) or exit 1' "$WORK/c7/b.$i"
+        perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; flock($f, LOCK_SH) or exit 1' "$WORK/c7/b.$i" || gate=0
       done
     else
       sleep 0.3  # start gate: lets the racers reach it; a late racer only races less
@@ -355,6 +358,7 @@ for row in "none||$LOCK|1" "degenerate||$LOCK|1" "stale|--force|$LOCK|1" \
       *)  ok=$(( won == want )) ;;
     esac
     [[ $ok -eq 1 && $tried -eq 8 ]] || bad7="$bad7 r$r:$won/$tried"
+    [[ $gate -eq 1 ]] || bad7="$bad7 r$r:no-gate"
   done
   if [[ -z "$bad7" ]]; then
     pass "7 [$label] every round: $want holder(s), 8 claim attempts (10 rounds)"

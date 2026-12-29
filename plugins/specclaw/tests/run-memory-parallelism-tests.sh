@@ -279,9 +279,11 @@ echo
 # removed and must show more than one holder in every round, so the harness is
 # shown to see a double claim. In the control every racer reaches the claim, so
 # its gate opens only once all 8 have: each racer holds a flock(2) on its own
-# arrival file from before it starts, the shim drops it at the claim, and the
-# harness takes each in turn (a racer that dies drops it by exiting and fails
-# the round on its attempt count). The guarded run keeps a fixed start wait:
+# arrival file from before it starts, the shim drops it inside the window (after
+# the exists check, before the gate), and the harness takes each in turn. A
+# racer that exits first drops it by exiting; no wait has a timeout. A gate or
+# arrival flock the harness could not take fails the round as not raced. The
+# guarded run keeps a fixed start wait:
 # with the guard only the winner reaches the claim, so "all 8 arrived" never holds.
 echo "--- Case 7 (078): racing acquirers on one slot, exactly one holder ---"
 gate7="$WORK/race/gate"
@@ -291,8 +293,8 @@ cat > "$WORK/race/shim/mkdir" <<'EOF'
 #!/usr/bin/env bash
 [[ "$1" == -p ]] && exec "$REAL_MKDIR" "$@"
 : > "$RACER"
-[[ -z "${ARRIVE:-}" ]] || perl -MFcntl=:flock -e 'open(my $f, ">&=", 8) or exit 1; flock($f, LOCK_UN) or exit 1' || exit 1
 [[ -e "$1" ]] && { echo "mkdir: cannot create directory '$1': File exists" >&2; exit 1; }
+[[ -z "${ARRIVE:-}" ]] || perl -MFcntl=:flock -e 'open(my $f, ">&=", 8) or exit 1; flock($f, LOCK_UN) or exit 1' || exit 1
 perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; flock($f, LOCK_SH) or exit 1' "$GATE7" || exit 1
 "$REAL_MKDIR" "$1" 2>/dev/null || [[ -d "$1" ]]
 EOF
@@ -303,18 +305,19 @@ perl -pe 's/^claim_guard\(\) \{$/claim_guard() { return 0; }\nclaim_guard_remove
 grep -q '^claim_guard() { return 0; }$' "$noguard7" || fail "078 guard-removed script was not built"
 # race7 <script> <name> <holders: 1 or 2+> [arrive: open the gate once all 8 reached the claim]
 race7() {
-  local script="$1" name="$2" want="$3" arrive="${4:-}" bad7="" r i l7 won tried ok pids7
+  local script="$1" name="$2" want="$3" arrive="${4:-}" bad7="" r i l7 won tried ok pids7 gate
   for (( r = 1; r <= 40; r++ )); do
     l7="$WORK/race/$name$r/.specclaw"  # a fresh pool per round: its first claim races hardest
     mkdir -p "$l7"
     printf 'verify:\n  playwright:\n    max_browsers: 1\n' > "$l7/config.yaml"
     exec 7<"$gate7"
-    perl -MFcntl=:flock -e 'open(my $f, "<&=", 7) or exit 1; flock($f, LOCK_EX) or exit 1'
+    gate=1  # 0 when the harness could not hold the gate or take an arrival file: the round did not race
+    perl -MFcntl=:flock -e 'open(my $f, "<&=", 7) or exit 1; flock($f, LOCK_EX) or exit 1' || gate=0
     pids7=()
     for (( i = 1; i <= 8; i++ )); do
       if [[ -n "$arrive" ]]; then
         exec 8>"$WORK/race/b$name$r.$i"
-        perl -MFcntl=:flock -e 'open(my $f, ">&=", 8) or exit 1; flock($f, LOCK_EX) or exit 1'
+        perl -MFcntl=:flock -e 'open(my $f, ">&=", 8) or exit 1; flock($f, LOCK_EX) or exit 1' || gate=0
       fi
       ( exec 7<&-
         export SPECCLAW_BROWSER_LOCK_TIMEOUT=0 ARRIVE="$arrive" RACER="$WORK/race/a$name$r.$i" GATE7="$gate7" REAL_MKDIR PATH="$WORK/race/shim:$PATH"
@@ -325,7 +328,7 @@ race7() {
     done
     if [[ -n "$arrive" ]]; then
       for (( i = 1; i <= 8; i++ )); do
-        perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; flock($f, LOCK_SH) or exit 1' "$WORK/race/b$name$r.$i"
+        perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; flock($f, LOCK_SH) or exit 1' "$WORK/race/b$name$r.$i" || gate=0
       done
     else
       sleep 0.3  # start gate: lets the racers reach it; a late racer only races less
@@ -339,6 +342,7 @@ race7() {
       *)  ok=$(( won == want )) ;;
     esac
     [[ $ok -eq 1 && $tried -eq 8 ]] || bad7="$bad7 r$r:$won/$tried"
+    [[ $gate -eq 1 ]] || bad7="$bad7 r$r:no-gate"
     "$LOCK" "$l7" release slot-1 2>/dev/null || true
   done
   if [[ -z "$bad7" ]]; then

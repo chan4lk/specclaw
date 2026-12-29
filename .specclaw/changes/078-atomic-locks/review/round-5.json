@@ -1,0 +1,101 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 2,
+  "minor": 1
+ },
+ "escalated": [
+  "644dd0c6b3db"
+ ],
+ "files": [
+  "plugins/specclaw/tests/run-change-lock-tests.sh",
+  "plugins/specclaw/tests/run-memory-parallelism-tests.sh"
+ ],
+ "final": false,
+ "findings": [
+  {
+   "class": "other",
+   "file": "plugins/specclaw/tests/run-change-lock-tests.sh",
+   "fp": "644dd0c6b3db",
+   "in_delta": true,
+   "line": 295,
+   "message": "The arrival lock is dropped at the top of the shim, before the `[[ -e \"$1\" ]]` check and before the racer blocks on the gate. So 'all 8 arrived' only means each racer entered `mkdir`, not that it is inside the check-then-mkdir(2) window. The earlier finding asked for the markers to prove the racers are in the window together. This fix proves something weaker. Move the `LOCK_UN` of fd 8 to just before the gate `perl` (after the exists check), in both the change-lock and memory-parallelism shims. The check-then-gate-then-mkdir order is the same in both files.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B7",
+   "scenario": "In a claim_guard-removed control row, racers 1-8 all enter the shim and drop their arrival locks. The harness opens the gate. Racer 8 is slow to reach `[[ -e ]]`. Racers 1-7 pass the gate and mkdir first, so racer 8 sees the directory and exits 1 without racing. The round still counts 8 arrivals and 'tried=8', yet only 7 were in the window. The 'all 8 together' guarantee in the comments is false.",
+   "severity": "major",
+   "unclassified": false
+  },
+  {
+   "class": "other",
+   "file": "plugins/specclaw/tests/run-change-lock-tests.sh",
+   "fp": "0eee65d2ce5c",
+   "in_delta": true,
+   "line": 343,
+   "message": "The arrival wait (`flock LOCK_SH` per arrival file) has no timeout, and the exit status of the arrival and gate `perl` calls is not checked. The earlier finding asked for a timeout that fails the round as 'did not run'. The fix is explicitly 'no timeout'. A racer that stays alive but never reaches the claim blocks the harness forever. A racer that dies only unblocks it if no descendant still holds the inherited fd 8. Add a bounded wait (for example `flock LOCK_SH|LOCK_NB` retried to a deadline, or `timeout N perl ...`). On expiry, record the round as 'did not run' (a failure) and still release the gate. The same applies in run-memory-parallelism-tests.sh `race7`.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B12",
+   "scenario": "In an `arrive` row, a racer's acquire script hangs or is delayed before its first non-`-p` mkdir (for example a stuck subprocess that inherited fd 8). The harness blocks on that racer's `b.$i` lock indefinitely. The suite hangs in CI instead of reporting 'did not run'.",
+   "severity": "major",
+   "unclassified": false
+  },
+  {
+   "class": "other",
+   "file": "plugins/specclaw/tests/run-memory-parallelism-tests.sh",
+   "fp": "a8a31235e65e",
+   "in_delta": true,
+   "line": 294,
+   "message": "The mkdir shim and the per-racer arrival-lock harness are now copied into both test files, and the copies already differ (paths, `race7` function vs inline loop). A fix to one copy, such as moving the unlock point from the previous finding, has to be repeated by hand in the other. Share the shim and arrival helper from one sourced file.",
+   "original_severity": "minor",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B4",
+   "scenario": "Only one shim is fixed (for example the unlock moved after the exists check). The other test file keeps the old arrival semantics and the two suites disagree about what 'arrived' means.",
+   "severity": "minor",
+   "unclassified": false
+  }
+ ],
+ "fix_proof": {
+  "against": "15d7cf939b867d4fe7ce27728ef466b2541c025c",
+  "base": "17a3ae3254b67ed5b637793db9ae74742475b7b3",
+  "here": "the tests timed out at 7a1e4cae8a",
+  "mode": "block",
+  "reason": "recorded run elsewhere: 2 test file(s) fail on 15d7cf939b and pass on 88b969cae3 (WSL Ubuntu 26.04 (uutils mkdir 0.10.0), clean git-archive trees (LF): bash plugins/specclaw/tests/run-change-lock-tests.sh; bash plugins/specclaw/tests/run-memory-parallelism-tests.sh. 15d7cf9 code + 88b969c tests: rc=1 (32/4, 17/2: guarded race rows 2-8 holders); 88b969c: rc=0 (35/0, 18/0). Git Bash at 88b969c: 35/0, 18/0.)",
+  "recorded": {
+   "commands": [
+    "WSL Ubuntu 26.04 (uutils mkdir 0.10.0), clean git-archive trees (LF): bash plugins/specclaw/tests/run-change-lock-tests.sh; bash plugins/specclaw/tests/run-memory-parallelism-tests.sh. 15d7cf9 code + 88b969c tests: rc=1 (32/4, 17/2: guarded race rows 2-8 holders); 88b969c: rc=0 (35/0, 18/0). Git Bash at 88b969c: 35/0, 18/0."
+   ],
+   "failed_on": "15d7cf939b867d4fe7ce27728ef466b2541c025c",
+   "passed_on": "88b969cae324fd0d4da7aedb9fdea1f018429332",
+   "tests": [
+    "plugins/specclaw/tests/run-change-lock-tests.sh",
+    "plugins/specclaw/tests/run-memory-parallelism-tests.sh"
+   ],
+   "ts": 1798530211
+  },
+  "status": "proven",
+  "tests": [
+   "plugins/specclaw/tests/run-change-lock-tests.sh",
+   "plugins/specclaw/tests/run-memory-parallelism-tests.sh"
+  ]
+ },
+ "head": "7a1e4cae8a61ec7c94dc8dedcf84d3a1185abe94",
+ "impact": [],
+ "model": "sonnet",
+ "passes": [
+  "review"
+ ],
+ "prompt_chars": 30754,
+ "round": 5,
+ "since": "c7aed56",
+ "status": "escalate",
+ "system_chars": 11890,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798532561,
+ "ts_start": 1798530221
+}

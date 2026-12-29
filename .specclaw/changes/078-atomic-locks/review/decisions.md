@@ -25,3 +25,17 @@ Taken in round 5, without the timeout and without polling:
   wait can hang and none has a timeout.
 - The guarded rows keep the fixed start wait. With `claim_guard`, only the winner reaches the claim
   while the rest wait on the guard, so "all 8 arrived" never holds there (the round-3 reason).
+
+## Round 5, B7: the arrival lock is dropped before the exists check (taken)
+
+The shim now drops the arrival lock after the exists check and just before the gate, in both suites,
+so "all 8 arrived" means each racer is inside the check-then-mkdir(2) window.
+
+## Round 5, B12: a timeout on the arrival wait (declined), unchecked flock status (taken)
+
+- Timeout declined, by the coordinator's decision of 2026-12-29 (no timeouts in tests). The wait cannot
+  hang on the paths this suite runs: the arrival lock lives only on the racer's open file description,
+  the racer's processes are the acquire script and its short-lived children (perl, date, hostname, the
+  shim), none in the background, so every racer either reaches the window or exits, and exiting drops it.
+- Taken: the harness checks the exit status of its gate and arrival `perl` calls. A failed one fails
+  the round as `no-gate` (not raced).
