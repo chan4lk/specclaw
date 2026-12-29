@@ -263,9 +263,11 @@ echo
 # end holding it: none, degenerate (`.lock` without `meta.json`) and stale with
 # --force reach different clear-then-claim paths and must end with exactly one
 # holder. A stale lock without --force and a lock with a dead pid but a fresh
-# timestamp (pid is diagnostic only) must end with none. The last row runs the
-# script with claim_guard removed and must end with more than one, so the
-# harness proves it can see a double claim.
+# timestamp (pid is diagnostic only) must end with none. The last three rows run
+# none, degenerate and stale --force with claim_guard removed and must end with
+# more than one in every round: the controls. More than one holder needs racers
+# inside the window together, so a run where the racers did not overlap (late
+# starters on a loaded host) fails its control instead of passing unraced.
 # The racers run with a `mkdir` shim that behaves as uutils coreutils 0.10.0
 # does (exists check, then mkdir(2), EEXIST on a directory counts as success),
 # with the flock(2) start gate between the check and mkdir(2). Every racer that
@@ -300,7 +302,8 @@ L7="$S7/changes/c7/.lock"
 true & dead7=$!; wait "$dead7"
 # row: <state>|<acquire flags>|<script>|<holders: 0, 1 or 2+>
 for row in "none||$LOCK|1" "degenerate||$LOCK|1" "stale|--force|$LOCK|1" \
-           "stale||$LOCK|0" "dead-pid||$LOCK|0" "none||$NOGUARD|2+"; do
+           "stale||$LOCK|0" "dead-pid||$LOCK|0" \
+           "none||$NOGUARD|2+" "degenerate||$NOGUARD|2+" "stale|--force|$NOGUARD|2+"; do
   IFS='|' read -r state flags script want <<< "$row"
   label="$state${flags:+ $flags}"
   [[ "$script" == "$NOGUARD" ]] && label="$label, claim_guard removed"
@@ -325,7 +328,7 @@ for row in "none||$LOCK|1" "degenerate||$LOCK|1" "stale|--force|$LOCK|1" \
         echo "$?" > "$WORK/c7/r.$i" ) &
       pids7+=("$!")
     done
-    sleep 0.3  # start gate: lets the racers reach it; a late racer only races less
+    sleep 0.3  # start gate: lets the racers reach it; racers that miss it fail the controls
     exec 7<&-
     wait "${pids7[@]}"
     won=$(grep -lx 0 "$WORK"/c7/r.* | wc -l); won=$((won))

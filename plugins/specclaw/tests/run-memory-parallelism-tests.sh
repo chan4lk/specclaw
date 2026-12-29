@@ -275,7 +275,9 @@ echo
 # between the check and mkdir(2), so every racer that reaches the claim before
 # the gate opens is inside the window together. The shim marks each racer that
 # attempts a claim, and every round must show 8: a racer that never reached the
-# claim fails the round.
+# claim fails the round. The control runs the same rounds with claim_guard
+# removed and must show more than one holder in every round: that needs racers
+# inside the window together, so a run where they did not overlap fails it.
 echo "--- Case 7 (078): racing acquirers on one slot, exactly one holder ---"
 gate7="$WORK/race/gate"
 mkdir -p "$WORK/race/shim"
@@ -290,34 +292,46 @@ perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; flock($f, LOCK_SH)
 EOF
 chmod +x "$WORK/race/shim/mkdir"
 REAL_MKDIR="$(command -v mkdir)"
-bad7=""
-for (( r = 1; r <= 40; r++ )); do
-  l7="$WORK/race/$r/.specclaw"  # a fresh pool per round: its first claim races hardest
-  mkdir -p "$l7"
-  printf 'verify:\n  playwright:\n    max_browsers: 1\n' > "$l7/config.yaml"
-  exec 7<"$gate7"
-  perl -MFcntl=:flock -e 'open(my $f, "<&=", 7) or exit 1; flock($f, LOCK_EX) or exit 1'
-  pids7=()
-  for (( i = 1; i <= 8; i++ )); do
-    ( exec 7<&-
-      export SPECCLAW_BROWSER_LOCK_TIMEOUT=0 RACER="$WORK/race/a$r.$i" GATE7="$gate7" REAL_MKDIR PATH="$WORK/race/shim:$PATH"
-      # shellcheck source=/dev/null
-      . "$LOCK" "$l7" acquire > "$WORK/race/r$r.$i" 2>/dev/null ) &
-    pids7+=("$!")
+noguard7="$WORK/race/specclaw-browser-lock-noguard"
+perl -pe 's/^claim_guard\(\) \{$/claim_guard() { return 0; }\nclaim_guard_removed() {/' "$LOCK" > "$noguard7"
+grep -q '^claim_guard() { return 0; }$' "$noguard7" || fail "078 guard-removed script was not built"
+# race7 <script> <name> <holders: 1 or 2+>
+race7() {
+  local script="$1" name="$2" want="$3" bad7="" r i l7 won tried ok pids7
+  for (( r = 1; r <= 40; r++ )); do
+    l7="$WORK/race/$name$r/.specclaw"  # a fresh pool per round: its first claim races hardest
+    mkdir -p "$l7"
+    printf 'verify:\n  playwright:\n    max_browsers: 1\n' > "$l7/config.yaml"
+    exec 7<"$gate7"
+    perl -MFcntl=:flock -e 'open(my $f, "<&=", 7) or exit 1; flock($f, LOCK_EX) or exit 1'
+    pids7=()
+    for (( i = 1; i <= 8; i++ )); do
+      ( exec 7<&-
+        export SPECCLAW_BROWSER_LOCK_TIMEOUT=0 RACER="$WORK/race/a$name$r.$i" GATE7="$gate7" REAL_MKDIR PATH="$WORK/race/shim:$PATH"
+        # shellcheck source=/dev/null
+        . "$script" "$l7" acquire > "$WORK/race/r$name$r.$i" 2>/dev/null ) &
+      pids7+=("$!")
+    done
+    sleep 0.3  # start gate: lets the racers reach it; racers that miss it fail the control
+    exec 7<&-
+    wait "${pids7[@]}"
+    won=$(cat "$WORK/race/r$name$r".* | grep -cx slot-1); won=$((won))
+    tried=$(find "$WORK/race" -maxdepth 1 -name "a$name$r.*" | wc -l); tried=$((tried))
+    case "$want" in
+      2+) ok=$(( won >= 2 )) ;;
+      *)  ok=$(( won == want )) ;;
+    esac
+    [[ $ok -eq 1 && $tried -eq 8 ]] || bad7="$bad7 r$r:$won/$tried"
+    "$LOCK" "$l7" release slot-1 2>/dev/null || true
   done
-  sleep 0.3  # start gate: lets the racers reach it; a late racer only races less
-  exec 7<&-
-  wait "${pids7[@]}"
-  won=$(cat "$WORK"/race/r"$r".* | grep -cx slot-1)
-  tried=$(find "$WORK/race" -maxdepth 1 -name "a$r.*" | wc -l)
-  [[ $((won)) -eq 1 && $((tried)) -eq 8 ]] || bad7="$bad7 r$r:$((won))/$((tried))"
-  "$LOCK" "$l7" release slot-1 2>/dev/null || true
-done
-if [[ -z "$bad7" ]]; then
-  pass "078 every round had exactly one holder of slot-1 and 8 claim attempts (40 rounds)"
-else
-  fail "078 rounds off (round:holders/attempts, want 1/8):$bad7"
-fi
+  if [[ -z "$bad7" ]]; then
+    pass "078 [$name] every round had $want holder(s) of slot-1 and 8 claim attempts (40 rounds)"
+  else
+    fail "078 [$name] rounds off (round:holders/attempts, want $want/8):$bad7"
+  fi
+}
+race7 "$LOCK" guarded 1
+race7 "$noguard7" claim_guard-removed 2+
 echo
 
 echo "=================================================="

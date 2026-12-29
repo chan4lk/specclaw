@@ -40,7 +40,10 @@ grant the same lock to two acquirers. This change makes each acquire one atomic 
   exactly one `slot-1`. The change-lock case runs rows: no lock, a degenerate lock (`.lock`
   without `meta.json`) and a stale lock with `--force` must end with exactly one `acquire`
   exiting 0; a stale lock without `--force` and a dead-pid lock with a fresh timestamp must end
-  with none; the script with `claim_guard` removed must end with more than one.
+  with none. Controls: the none, degenerate and stale `--force` rows, and the browser case, run
+  again with `claim_guard` removed and must end with more than one holder in every round. More
+  than one holder needs racers inside the window together, so a run where the racers did not
+  overlap fails its control.
 
 ### Non-Functional Requirements
 

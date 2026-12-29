@@ -12,3 +12,12 @@ Taken instead (round 4): the shim exits non-zero when it cannot take the gate; t
 racer that attempts a claim and each round must show 8 attempts; a guard-removed row must show more
 than one holder; rows for a stale lock without --force and a dead-pid lock (both must end with none).
 The browser-lock case got the same shim exit and attempt check.
+
+## Round 4, B7 again: arrival markers plus a timed wait before the gate, in the control rows (declined)
+
+Declined for the reasons above: a wait with a timeout in a test is what the round-3 decision ruled out.
+Taken instead (round 5), what the finding names as the proof of a real race: a guard-removed control for every starting state
+that must end with one holder (none, degenerate, stale `--force`) and for the browser case. Each control
+runs the same shim, gate and start wait, and must show more than one holder in every round. Two holders
+need two racers inside the window together, so a run where the racers did not overlap fails its control
+and the suite fails. No timeout and no polling are needed for that.
