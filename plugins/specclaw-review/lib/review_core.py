@@ -764,6 +764,9 @@ def _run_tests(cfg, sha, tests, cmd):
 def fix_proof(cfg, base):
     """Do the tests added or changed since `base` fail on the pre-fix code and pass on HEAD? Never a silent pass.
 
+    Only tests in this change's own diff against the merge-base with the base branch count, plus files the
+    change had touched at the pre-fix commit; with no merge-base the proof is not proven.
+
     The pre-fix code is `base`'s when the fix changed code. A test-only fix (a test gap the reviewer found)
     guards code the change wrote before `base`, so its tests run on the code before the change: the
     merge-base with the base branch. The commit they ran on is recorded as `against`.
@@ -781,13 +784,23 @@ def fix_proof(cfg, base):
 
     def is_test(f):
         return f.strip() and not is_skip(cfg, f) and any(glob_match(f, p) for p in pats)
+    # base..HEAD also holds whatever a merge of the base branch brought in; only this change's own files count,
+    # both for the tests and for whether the fix changed code. A file the change had touched at `base` stays
+    # its own after a fix puts it back to the base branch's content.
     try:
+        mb = git(cfg.root, "merge-base", base_ref(cfg), "HEAD").strip()
+        own = set(git(cfg.root, "diff", "--name-only", "--no-renames", f"{mb}..HEAD").splitlines())
+    except ReviewError as e:
+        return no(f"the merge-base with the base branch cannot be computed, so this change's own tests are unknown: {e}")
+    try:
+        mb_base = git(cfg.root, "merge-base", base_ref(cfg), base).strip()
+        own |= set(git(cfg.root, "diff", "--name-only", "--no-renames", f"{mb_base}..{base}").splitlines())
         # The change's own commits, as the review sees them: tests a base-branch merge brought in are not the fix's.
-        changed = changed_files(cfg, base)
+        changed = [f for f in changed_files(cfg, base) if f in own]
         code_fix = any(not is_skip(cfg, f) and not is_test(f) for f in changed)
-        at = base if code_fix else git(cfg.root, "merge-base", base_ref(cfg), "HEAD").strip()
     except ReviewError as e:
         return no(f"the pre-fix commit {base[:10]} cannot be read: {e}")
+    at = base if code_fix else mb
     rec["against"] = at
     rec["tests"] = [f for f in changed if is_test(f) and not _gone(cfg, {"file": f})]
     cmd = str(cfg.get("test_command", "") or "")
