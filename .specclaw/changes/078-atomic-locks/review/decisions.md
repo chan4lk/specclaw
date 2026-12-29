@@ -39,3 +39,15 @@ so "all 8 arrived" means each racer is inside the check-then-mkdir(2) window.
   shim), none in the background, so every racer either reaches the window or exits, and exiting drops it.
 - Taken: the harness checks the exit status of its gate and arrival `perl` calls. A failed one fails
   the round as `no-gate` (not raced).
+
+## Round 6, B12 again: a timeout on the arrival wait (declined), the inherited fd 8 (answered)
+
+Declined again, by the coordinator's decision of 2026-12-29: no timeouts in tests, and a timeout here
+would add a new failure mode on slow hosts (Git Bash racer start-up is seconds) without closing a real
+hang.
+- The arrival wait is bounded by the racers' own lifetimes, as the suite's existing `wait "${pids7[@]}"`
+  already is. A racer that has not arrived blocks on nothing the harness holds: the gate sits after the
+  arrival point, and the guard is removed in the controls. So it reaches the window or exits.
+- fd 8 is inherited only by the racer's foreground children (the shim, perl, date, hostname), which the
+  racer waits for. None runs in the background, so none outlives the racer by more than its own short
+  run. A child that hangs would hang the racer's `wait` the same way, with or without the arrival lock.
