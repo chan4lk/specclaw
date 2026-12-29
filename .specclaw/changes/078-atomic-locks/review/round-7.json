@@ -1,0 +1,46 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 1,
+  "minor": 0
+ },
+ "escalated": [
+  "63e8e38d30b2"
+ ],
+ "files": [],
+ "final": false,
+ "findings": [
+  {
+   "carried": "fix not proven: no test file added or changed since the pre-fix commit d21fa22297",
+   "class": "other",
+   "file": "plugins/specclaw/tests/run-change-lock-tests.sh",
+   "fp": "63e8e38d30b2",
+   "in_delta": true,
+   "line": 347,
+   "message": "The previous B12 finding is not fixed. The arrival wait (`flock LOCK_SH` per arrival file) still has no timeout. The diff only adds `|| gate=0` after each perl call, and the header comment says 'no wait has a timeout'. That flag is only read after the wait returns, so it cannot catch a hang. Add a bounded wait, for example `flock($f, LOCK_SH|LOCK_NB)` retried to a deadline, or `timeout N perl ...`. On expiry set `gate=0` so the round fails as 'did not run', and still release the gate and reap the racers. Apply the same change in run-memory-parallelism-tests.sh `race7` (about line 331). The fd 8 holder also leaks: the racer subshell only closes fd 7 (`exec 7<&-`), so a descendant that inherited fd 8 keeps the arrival lock held after the racer dies.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B12",
+   "scenario": "A control row (NOGUARD) starts 8 racers. One racer stays alive but never reaches the claim, for example because a `perl` or `rm` call inside `change-lock.sh` hangs. Its arrival file stays LOCK_EX, so the harness's `flock LOCK_SH` blocks forever. The `|| gate=0` check is never reached, the gate is never released, the suite hangs, and CI never reports 'did not run'.",
+   "severity": "major",
+   "unclassified": false
+  }
+ ],
+ "fix_proof": {
+  "against": "bbe3f2a9372880d22c5d4788d22c256b154fbd38",
+  "base": "d21fa2229707d9e3a06d8e7396c7fdcc159b7ea0",
+  "mode": "block",
+  "reason": "no test file added or changed since the pre-fix commit d21fa22297",
+  "status": "not_proven",
+  "tests": []
+ },
+ "head": "52e2da3fc73988c72cdfde8bad3bc8ec0601f427",
+ "model": "sonnet",
+ "round": 7,
+ "since": "d21fa22",
+ "status": "escalate",
+ "tier": "skip",
+ "ts_end": 1798547143,
+ "ts_start": 1798547140
+}

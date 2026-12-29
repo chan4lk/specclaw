@@ -1,0 +1,69 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 1,
+  "minor": 1
+ },
+ "escalated": [],
+ "files": [
+  "plugins/specclaw/tests/run-change-lock-tests.sh"
+ ],
+ "final": false,
+ "findings": [
+  {
+   "class": "other",
+   "file": "plugins/specclaw/tests/run-change-lock-tests.sh",
+   "fp": "0bee176cb8f0",
+   "in_delta": true,
+   "line": 260,
+   "message": "The fix covers only the first half of the previous finding, the missing shim. It argues in a comment that a shim is not needed. It adds no case for the other half: the stale-lock clear then re-claim path. Case 7 still starts from a fresh lock dir, so it only reaches the degenerate meta-less clear. Add a table-driven race case that seeds a genuinely stale lock (a `meta.json` with a dead pid or an expired timestamp). Let 8 acquirers race it from the flock gate, and assert exactly one holder in every round. Preferably also hold the clear-to-claim window open with a shim, as the browser-lock suite does, so the case fails when `claim_guard` is removed.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B7",
+   "scenario": "A stale lock exists with a dead owner pid. Acquirers A and B both read it as stale. A clears it and claims it. B then clears A's fresh lock and claims it too. Both report holding the lock. Case 7 never seeds a stale lock, so it stays green if the guard on this path is deleted.",
+   "severity": "major",
+   "unclassified": false
+  },
+  {
+   "class": "other",
+   "file": "plugins/specclaw/tests/run-change-lock-tests.sh",
+   "fp": "599b363a2179",
+   "in_delta": true,
+   "line": 263,
+   "message": "The claim that the case fails without the guard rests on mutation numbers written in a comment (GNU mkdir 9.7, 3 of 3 runs, 26-29 of 30 rounds). The diff does not show them and nothing in the repo reproduces them, and they will go stale as hosts change. Prefer making the case self-proving, for example with a mutation or shim row that runs the case with `claim_guard` stubbed out and asserts it fails. Keep the comment to the reasoning and drop the host-specific counts.",
+   "original_severity": "minor",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B2",
+   "scenario": "A later change to the lock code or the test runner makes the case pass with `claim_guard` removed. The comment still says it fails 26-29 of 30 rounds, and nobody notices.",
+   "severity": "minor",
+   "unclassified": false
+  }
+ ],
+ "fix_proof": {
+  "against": "15d7cf939b867d4fe7ce27728ef466b2541c025c",
+  "base": "f048ae0b6cd915a873c863efe7f61ed4f9517019",
+  "mode": "block",
+  "reason": "1 test file(s) fail on 15d7cf939b, the code before the change (a test-only fix) and pass on HEAD",
+  "status": "proven",
+  "tests": [
+   "plugins/specclaw/tests/run-change-lock-tests.sh"
+  ]
+ },
+ "head": "ae5e6504f3c76dde08790f0c6598f5a0da7f152b",
+ "impact": [],
+ "model": "sonnet",
+ "passes": [
+  "review"
+ ],
+ "prompt_chars": 14688,
+ "round": 2,
+ "since": "f048ae0",
+ "status": "open",
+ "system_chars": 11888,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798500855,
+ "ts_start": 1798499095
+}

@@ -1,0 +1,90 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 2,
+  "minor": 1
+ },
+ "escalated": [
+  "263e6f8d2d95",
+  "370c4afeaf24"
+ ],
+ "files": [
+  "plugins/specclaw/tests/run-change-lock-tests.sh",
+  "plugins/specclaw/tests/run-memory-parallelism-tests.sh"
+ ],
+ "final": false,
+ "findings": [
+  {
+   "class": "other",
+   "file": "plugins/specclaw/tests/run-change-lock-tests.sh",
+   "fp": "263e6f8d2d95",
+   "in_delta": true,
+   "line": 328,
+   "message": "The previous finding was that the harness never checks the racers are inside the race window together. The fix still opens the gate on a fixed `sleep 0.3`. The new `tried -eq 8` check is only counted after `wait`, so it shows each racer reached `mkdir` at some point, not that they reached it before the gate opened. A late racer counts as an attempt but races nothing. The same gap is in run-memory-parallelism-tests.sh, which keeps its own `sleep` and has the same post-hoc `tried` count. For the guarded rows, the only way to prove a real race is a control that fails without the guard. That control exists for one state only (see the next finding). Add a per-racer arrival marker written before the gate and make the harness require it for all 8 racers before it opens the gate, with a timeout that fails the round as 'did not run'. Do this in the unguarded control rows, where all 8 do reach the gate. Alternatively, drop the claim that the guarded rows exercise a race.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B7",
+   "scenario": "A loaded CI host starts racers 2-8 more than 0.3s late. The gate opens and the racers run `mkdir` one after another. Each touches its `a.$i` file, so tried=8, and the guarded `none` row ends with won=1, which is a PASS. No two racers were ever in the window, so a broken guard goes unseen on that run.",
+   "severity": "major",
+   "unclassified": false
+  },
+  {
+   "class": "other",
+   "file": "plugins/specclaw/tests/run-change-lock-tests.sh",
+   "fp": "94b0ef417259",
+   "in_delta": true,
+   "line": 307,
+   "message": "The guard-removed control runs only for the `none` starting state. The case header says the degenerate and stale `--force` states reach different clear-then-claim paths. Nothing shows that those rows fail without `claim_guard`, so the harness is not shown to detect a double claim on those paths. The race case in run-memory-parallelism-tests.sh has no guard-removed control at all. Add `degenerate` and `stale --force` rows with `$NOGUARD` (want 2+), and a guard-removed control to the memory test.",
+   "original_severity": "minor",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B2",
+   "scenario": "If the guard only protected the `none` path and the degenerate path regressed, rows `degenerate||$LOCK|1` and `stale|--force|$LOCK|1` could still pass on a quiet host. Nothing shows the harness can detect a double claim on those paths.",
+   "severity": "minor",
+   "unclassified": false
+  },
+  {
+   "carried": "fix not proven: the tests timed out at c7aed56777",
+   "class": "other",
+   "file": "plugins/specclaw/tests/run-change-lock-tests.sh",
+   "fp": "370c4afeaf24",
+   "in_delta": true,
+   "line": 305,
+   "message": "The race window is opened on a fixed `sleep 0.3`. Nothing checks that the racers reached the shim, so the case can pass without ever racing. The shim also ignores a failed gate `perl` (`open ... or exit 1`) and carries on straight to mkdir, so a missing perl or an unreadable gate file turns the window into a silent no-op. Have the shim touch a per-racer ready file before it blocks on the gate. The harness should poll until all 8 ready files exist, with a timeout, and fail the case if they do not (the failure means 'did not run', not pass). Then open the gate. The shim should exit non-zero if the gate cannot be taken. Optionally run the suite once with claim_guard removed to show that every row fails.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B7",
+   "scenario": "On a loaded CI host, the 8 `acquire` processes take more than 0.3s to start. The gate opens first, so each racer's shim `flock(LOCK_SH)` returns at once and the racers run one after another. Each racer reaches the claim only after the previous one has written its lock. Exactly one racer holds the lock in every round, so all three rows print PASS even with claim_guard deleted. If perl is missing from PATH inside the racers, the gate never blocks and the result is the same.",
+   "severity": "major",
+   "unclassified": false
+  }
+ ],
+ "fix_proof": {
+  "against": "15d7cf939b867d4fe7ce27728ef466b2541c025c",
+  "base": "17a3ae3254b67ed5b637793db9ae74742475b7b3",
+  "mode": "block",
+  "reason": "the tests timed out at c7aed56777",
+  "status": "not_proven",
+  "tests": [
+   "plugins/specclaw/tests/run-change-lock-tests.sh",
+   "plugins/specclaw/tests/run-memory-parallelism-tests.sh"
+  ]
+ },
+ "head": "c7aed56777009784887e8c65d6f5aef3436aee32",
+ "impact": [],
+ "model": "sonnet",
+ "passes": [
+  "review"
+ ],
+ "prompt_chars": 23533,
+ "round": 4,
+ "since": "17a3ae3",
+ "status": "escalate",
+ "system_chars": 11886,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798508424,
+ "ts_start": 1798506397
+}

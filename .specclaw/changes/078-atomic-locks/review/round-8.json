@@ -1,0 +1,107 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 2,
+  "minor": 0
+ },
+ "escalated": [
+  "a3dc701b24bf"
+ ],
+ "files": [
+  "plugins/specclaw/tests/run-change-lock-tests.sh",
+  "plugins/specclaw/tests/run-memory-parallelism-tests.sh"
+ ],
+ "final": false,
+ "findings": [
+  {
+   "class": "other",
+   "file": "plugins/specclaw/tests/run-change-lock-tests.sh",
+   "fp": "a3dc701b24bf",
+   "in_delta": true,
+   "line": 355,
+   "message": "Only the fd 8 leak half of the previous finding is fixed. That fix is a class fix: `8>&-` on every command the racer runs, plus the USR1 close. The bounded-wait half is untouched. The harness still takes `flock LOCK_SH` on each arrival file with no deadline, and both header comments still say 'no wait has a timeout'. A racer that stays alive but never reaches the shim's `kill -USR1` leaves the harness blocked and the round never reports 'did not run'. Add a bounded wait (`LOCK_SH|LOCK_NB` retried to a deadline, or `timeout N perl ...`). On expiry set `gate=0`, still release the gate and reap the racers. Apply the same change in `race7` in run-memory-parallelism-tests.sh. Commit 52e2da3 records an owner decline of this half. That decline is not an exemption in the rulebook, so the finding stands as carried.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B12",
+   "scenario": "One of the 8 racers hangs before the shim, for example the lock script blocks on something else, while its subshell stays alive. The USR1 is never sent, the harness waits forever on that arrival file, and CI hangs instead of failing the round as not raced.",
+   "severity": "major",
+   "unclassified": false
+  },
+  {
+   "class": "other",
+   "file": "plugins/specclaw/tests/run-change-lock-tests.sh",
+   "fp": "a352c1b45052",
+   "in_delta": true,
+   "line": 399,
+   "message": "The new leaked-child table has two rows, and the second is only the control with the fix removed. So there is one real variant: a background `sleep` that outlives a racer which exits before the claim. The same fd 8 leak class is not covered for: a grandchild or a `setsid`/`nohup` descendant, a racer that is SIGKILLed, a descendant left running after the racer reached the shim and sent USR1, or a child started by the shim itself (the gate `perl`). Add rows for at least two of these. Mirror them in the run-memory-parallelism-tests.sh leaked-child loop.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B2",
+   "scenario": "A later change drops `8>&-` from only the sourced or inner path, or a descendant is started after the USR1 close. The single leaked-child row still passes, while a grandchild that outlives the racer keeps the arrival file locked.",
+   "severity": "major",
+   "unclassified": false
+  }
+ ],
+ "fix_proof": {
+  "against": "bbe3f2a9372880d22c5d4788d22c256b154fbd38",
+  "base": "d21fa2229707d9e3a06d8e7396c7fdcc159b7ea0",
+  "here": "the tests timed out at 1e0cfe8019",
+  "mode": "block",
+  "reason": "recorded run elsewhere: 2 test file(s) fail on bbe3f2a937 and pass on 83abbccd6d (WSL Ubuntu 26.04 (uutils mkdir 0.10.0), clean git-archive trees (LF): bash plugins/specclaw/tests/run-change-lock-tests.sh; bash plugins/specclaw/tests/run-memory-parallelism-tests.sh. bbe3f2a code + 83abbcc tests: rc=1 (34/4, 19/2: guarded race rows 2-8 holders). 83abbcc: rc=0 (37/0, 20/0; leaked-child rows 0/8 held, fd-inherited controls 8/8). B12 pre-fix harness (83abbcc tests with the 84e790e arrival harness put back: acquirer inherits fd 8, shim LOCK_UN): rc=1 (36/1, 19/1), only the leaked-child rows fail, 8/8 arrival locks held after the racers exited.)",
+  "recorded": {
+   "commands": [
+    "WSL Ubuntu 26.04 (uutils mkdir 0.10.0), clean git-archive trees (LF): bash plugins/specclaw/tests/run-change-lock-tests.sh; bash plugins/specclaw/tests/run-memory-parallelism-tests.sh. bbe3f2a code + 83abbcc tests: rc=1 (34/4, 19/2: guarded race rows 2-8 holders). 83abbcc: rc=0 (37/0, 20/0; leaked-child rows 0/8 held, fd-inherited controls 8/8). B12 pre-fix harness (83abbcc tests with the 84e790e arrival harness put back: acquirer inherits fd 8, shim LOCK_UN): rc=1 (36/1, 19/1), only the leaked-child rows fail, 8/8 arrival locks held after the racers exited."
+   ],
+   "failed_on": "bbe3f2a9372880d22c5d4788d22c256b154fbd38",
+   "passed_on": "83abbccd6d66f0a950c93708783581fd58b4c3c4",
+   "tests": [
+    "plugins/specclaw/tests/run-change-lock-tests.sh",
+    "plugins/specclaw/tests/run-memory-parallelism-tests.sh"
+   ],
+   "ts": 1798551755
+  },
+  "status": "proven",
+  "tests": [
+   "plugins/specclaw/tests/run-change-lock-tests.sh",
+   "plugins/specclaw/tests/run-memory-parallelism-tests.sh"
+  ]
+ },
+ "head": "1e0cfe801909525e912b968c948b80259380a695",
+ "impact": [
+  "plugins/specclaw-bf/bin/specclaw-bf-bootstrap",
+  "plugins/specclaw-bf/bin/specclaw-bf-clarify",
+  "plugins/specclaw-bf/bin/specclaw-bf-prototype",
+  "plugins/specclaw-bf/bin/specclaw-bf-quality-collect",
+  "plugins/specclaw-bf/bin/specclaw-bf-rebuild-collect",
+  "plugins/specclaw-bf/bin/specclaw-bf-replay",
+  "plugins/specclaw-bf/tests/run-narration-gate-tests.sh",
+  "plugins/specclaw-bf/tests/run-quality-tests.sh",
+  "plugins/specclaw-extras/bin/specclaw-party",
+  "plugins/specclaw-extras/tests/run-party-tests.sh",
+  "plugins/specclaw-fleet/tests/cases/ac10_pipeline_refs.sh",
+  "plugins/specclaw-fleet/tests/cases/ac14_dispatch_inputs.sh",
+  "plugins/specclaw-fleet/tests/cases/ac16_doctor.sh",
+  "plugins/specclaw-fleet/tests/cases/ac20_context_resume.sh",
+  "plugins/specclaw-fleet/tests/cases/ac21_resume_pending_image.sh",
+  "plugins/specclaw-fleet/tests/cases/ac22_settings.sh",
+  "plugins/specclaw-fleet/tests/cases/ac24_status.sh",
+  "plugins/specclaw-fleet/tests/cases/ac28_pr_target.sh",
+  "plugins/specclaw-fleet/tests/cases/ac29_feature_state.sh",
+  "plugins/specclaw-fleet/tests/cases/ac32_feature_delivery.sh"
+ ],
+ "model": "sonnet",
+ "passes": [
+  "review"
+ ],
+ "prompt_chars": 31920,
+ "round": 8,
+ "since": "84e790e",
+ "status": "escalate",
+ "system_chars": 11907,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798555777,
+ "ts_start": 1798551805
+}
