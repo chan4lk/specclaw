@@ -26,8 +26,9 @@ stated load at both commits; the gate checks it and accepts it in place of the s
 ### Functional Requirements
 
 - **FR-1** `specclaw-review proof` takes `--runs N --load TEXT --failures-before K --failures-after M`,
-  all four or none, and `--mutation TEXT` only with them. With them the line in `review/proof.jsonl` also
-  holds `runs`, `load`, `failures_before`, `failures_after` and, if given, `mutation`.
+  all four or none, and `--mutation TEXT --mutation-failures K` only with them. With them the line in
+  `review/proof.jsonl` also holds `runs`, `load` (stripped), `failures_before`, `failures_after` and, if
+  given, `mutation` and `mutation_failures`.
 - **FR-2** A record holding any of `runs`, `load`, `failures_before`, `failures_after` is measured. The
   gate accepts it, for a `failed` or `not_proven` proof with tests, only when all hold, checked in this
   order, the first that fails being the reason:
@@ -35,11 +36,15 @@ stated load at both commits; the gate checks it and accepts it in place of the s
   2. `review.proof_min_runs` (default 50) is a whole number ≥ 1, and `runs` ≥ it;
   3. 1 ≤ `failures_before` ≤ `runs`;
   4. `failures_after` is 0;
-  5. `load` is a non-empty string; `commands` and `tests` are non-empty lists;
+  5. `load` is a non-empty string; `commands` and `tests` are non-empty lists; a record holding
+     `mutation` or `mutation_failures` has a non-empty `mutation` and `mutation_failures` equal to `runs`
+     (the fix's test red every run with the guarded code broken);
   6. `failed_on` and `passed_on` resolve to commits here;
   7. `tests` covers every test of the proof;
   8. every recorded test exists at `failed_on` (a run of a missing file fails on the file, not on the
-     timing; review round 2, B6);
+     timing; review round 2, B6), and when a recorded test's content differs between `failed_on` and
+     `passed_on`, the record holds a mutation (the runs before ran the old test; only the mutation shows the
+     fix's test catches the break; review round 3, B1, coordinator decision 2027-01-01);
   9. `failed_on` is the proof's pre-fix commit (`base`) or an ancestor of it;
   10. `failed_on` is an ancestor of `passed_on` and not the same commit;
   11. `passed_on` is in HEAD's history and only records follow it (`_final_pass_drift`).
@@ -76,6 +81,8 @@ stated load at both commits; the gate checks it and accepts it in place of the s
 - **AC-5** The existing fix-proof rows pass unchanged (single run, ordinary recorded run, failed never
   overridden by an ordinary record).
 - **AC-6** One mutation per AC-1..AC-5 is caught by the suite (`reports/T1.md`).
+- **AC-8** A changed test with no mutation, an empty mutation and a mutation red on 49 of 50 runs are
+  rejected by the gate and refused by `proof`; a test identical at both commits needs no mutation.
 - **AC-7** `review_core.py` shorter than 1286 lines and its baseline lowered; `specclaw-file-length .`
   exit 0; size cap ≤ 400; every plugin and marketplace version bumped.
 

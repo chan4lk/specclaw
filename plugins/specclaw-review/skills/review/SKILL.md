@@ -50,12 +50,14 @@ Tools: the `specclaw-review` MCP server (`review_run`, `review_verdict`, `memory
        fail when its service is missing.
      - A timing fix fails at a rate, so one run on a quiet machine passes on the pre-fix commit. Prove it
        with a measured run: repeat the tests N times under a stated load on a commit before the fix and on
-       the fix, then add `--runs N --load '<load>' --failures-before K --failures-after 0` (and optionally
-       `--mutation '<what was broken>: <result>'`) to the `proof` line. It closes a `failed` or `not proven`
-       proof when N is at least `review.proof_min_runs` (default 50), the commit before fails at least once,
-       the fix passes every run, `--failed-on` is the pre-fix commit or an ancestor of it (such as the base
-       branch at the fork point) that already holds the tests, and only records follow `--passed-on`. Otherwise the round says
-       `measured proof rejected: <why>`.
+       the fix, then add `--runs N --load '<load>' --failures-before K --failures-after 0` to the `proof` line.
+       When a test differs between the two commits (the fix changed it), the runs before ran the old test, so
+       also break the guarded code, run the fix's test N times and add `--mutation '<what was broken>'
+       --mutation-failures N`: every run must fail. It closes a `failed` or `not proven` proof when N is at
+       least `review.proof_min_runs` (default 50), the commit before fails at least once, the fix passes every
+       run, `--failed-on` is the pre-fix commit or an ancestor of it (such as the base branch at the fork
+       point) that already holds the tests, and only records or docs changed after `--passed-on`. Otherwise
+       the round says `measured proof rejected: <why>`.
      - The proof is per round. The reviewer decides which findings are fixed: the `--since` re-review
        re-reports a finding or does not.
      - `block`: a failed or not-proven round re-opens every blocker and major the reviewer closed in it

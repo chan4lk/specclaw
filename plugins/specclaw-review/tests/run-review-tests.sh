@@ -610,12 +610,14 @@ mrec() {  # a measured record through the CLI; R, B, A override runs and failure
   "$SR" proof --change "$CH" --failed-on "$MB" --passed-on "$F" --tests tests/check_fix.sh --command "sh tests/check_fix.sh" \
     --runs "${R:-50}" --load "48 CPU hogs" --failures-before "${B:-8}" --failures-after "${A:-0}" "$@"
 }
+MUT=(--mutation "drop the fake clock" --mutation-failures 50)  # the fix changed the test: a mutation is required
 mline() {  # a hand-written measured record: a good one with $1 (a python dict; None drops a key) applied, committed
   python3 - "$RD/proof.jsonl" "$MB" "$F" "$1" <<'PY'
 import json, sys
 p, mb, f, upd = sys.argv[1:]
 e = {"failed_on": mb, "passed_on": f, "tests": ["tests/check_fix.sh"], "commands": ["sh tests/check_fix.sh"],
-     "runs": 50, "load": "48 CPU hogs", "failures_before": 8, "failures_after": 0, "ts": 1}
+     "runs": 50, "load": "48 CPU hogs", "failures_before": 8, "failures_after": 0, "ts": 1,
+     "mutation": "drop the fake clock", "mutation_failures": 50}
 for k, v in eval(upd, {"F": f, "MB": mb}).items():
     e.pop(k) if v is None else e.__setitem__(k, v)
 open(p, "a").write(json.dumps(e) + "\n")
@@ -624,16 +626,16 @@ PY
 }
 fpflaky "$TMP/fpm1"
 check "081 AC-1 a timing test that passes on the pre-fix commit here fails the single-run proof" '[ "$(proof 2 status)" = failed ] && [ "$MB" != "$H1" ]'
-mrec >/dev/null && git add -A && git commit -qm "measured proof"
+mrec "${MUT[@]}" >/dev/null && git add -A && git commit -qm "measured proof"
 "$SR" run --change "$CH" --since "$F" >/dev/null; rc=$?
 check "081 AC-1 a measured run, 8/50 on the merge-base and 50/50 on the fix under load, proves the timing fix" '[ "$rc" = 0 ] && [ "$(proof 3 status)" = proven ] && proof 3 reason | grep -q "^measured run" && proof 3 reason | grep -q "8/50" && proof 3 reason | grep -q "50/50" && proof 3 reason | grep -q "48 CPU hogs" && proof 3 here | grep -q "pass on" && [ "$(carried 3)" = 0 ]'
 "$SR" run --change "$CH" --final >/dev/null
 check "081 AC-1 then the final pass is clean and the verdict OK" '"$SR" verdict --change "$CH" >/dev/null'
-fpflaky "$TMP/fpm2"; mrec --mutation "drop the fake clock: 50/50 red" >/dev/null && git add -A && git commit -qm "measured proof"
+fpflaky "$TMP/fpm2"; mrec --mutation "drop the fake clock" --mutation-failures 50 >/dev/null && git add -A && git commit -qm "measured proof"
 "$SR" run --change "$CH" --final >/dev/null; rc=$?
-check "081 AC-1 a final pass right after the failed round accepts a measured run and names its mutation" '[ "$rc" = 0 ] && [ "$(proof 3 status)" = proven ] && proof 3 reason | grep -q "drop the fake clock" && "$SR" verdict --change "$CH" >/dev/null'
+check "081 AC-1 a final pass right after the failed round accepts a measured run and names its mutation" '[ "$rc" = 0 ] && [ "$(proof 3 status)" = proven ] && proof 3 reason | grep -qF "mutation: drop the fake clock (50/50 red)" && "$SR" verdict --change "$CH" >/dev/null'
 mkdir -p "$TMP/fpm3/tests" && echo 'exit 1' > "$TMP/fpm3/tests/check_fix.sh"
-fpgap "$TMP/fpm3"; MB="$(git merge-base main HEAD)"; mrec >/dev/null && git add -A && git commit -qm "measured proof"
+fpgap "$TMP/fpm3"; MB="$(git merge-base main HEAD)"; mrec "${MUT[@]}" >/dev/null && git add -A && git commit -qm "measured proof"
 "$SR" run --change "$CH" --since "$F" >/dev/null; rc=$?
 check "081 AC-1 a measured run closes a not-proven proof too" '[ "$rc" = 0 ] && [ "$(proof 3 status)" = proven ] && proof 3 reason | grep -q "^measured run"'
 
@@ -656,6 +658,10 @@ done 3<<'ROWS'
 {"tests": ["tests/other.sh"]}|its tests do not include tests/check_fix.sh
 {"tests": ["tests/check_fix.sh", "tests/new.sh"]}|has no tests/new.sh: the commit before must already hold the tests
 {"failed_on": F}|is not the pre-fix commit
+{"mutation": None, "mutation_failures": None}|tests/check_fix.sh changed between failed_on and passed_on: a measured proof then needs --mutation
+{"mutation_failures": 49}|the mutation failed 49 of 50 runs
+{"mutation_failures": None}|the mutation failed None of 50 runs
+{"mutation": " "}|the mutation is empty
 ROWS
 NEW_TEST=1 fpflaky "$TMP/fpm8"; mline '{}'
 "$SR" run --change "$CH" --since "$F" >/dev/null
@@ -663,11 +669,22 @@ check "081 AC-2 a measured run on a commit before the test existed (every run fa
 git rm -q "$RD/proof.jsonl" && git commit -qm "drop the record"; mrec >/dev/null 2>"$TMP/m6"; rc=$?
 check "081 AC-4 proof refuses a measured run on a commit before the test existed, exits 2 and writes nothing" '[ "$rc" = 2 ] && grep -qF "has no tests/check_fix.sh" "$TMP/m6" && [ ! -e "$RD/proof.jsonl" ]'
 
-fpflaky "$TMP/fpm5"; mrec >/dev/null; echo '# later' >> b.py && git add -A && git commit -qm "code after the measured run"
+fpflaky "$TMP/fpm5"; mrec "${MUT[@]}" >/dev/null; echo '# later' >> b.py && git add -A && git commit -qm "code after the measured run"
 "$SR" run --change "$CH" --since "$F" >/dev/null
 check "081 AC-2 a code change after passed_on makes the measured run stale: rejected" '[ "$(proof 3 status)" = failed ] && proof 3 reason | grep -qF "measured proof rejected: passed_on ${F:0:10}" && [ "$(carried 3)" = 1 ]'
 
-fpflaky "$TMP/fpm6"; mline '{"runs": 10, "failures_before": 2}'
+fpsame() {  # $1 repo; the fix puts the test back to main's: the same file at failed_on (the fork point) and the fix
+  mkdir -p "$1/tests" && echo 'exit 0' > "$1/tests/check_fix.sh"; mkrepo "$1"
+  echo 'exit 0 # a fixed sleep' > tests/check_fix.sh && printf '  fix_proof: block\n  test_command: "sh {files}"\n' >> .specclaw/config.yaml
+  git add -A && git commit -qm "flaky test, cfg"; out_json "$MAJOR"; "$SR" run --change "$CH" >/dev/null; H1="$(git rev-parse HEAD)"
+  echo 'exit 0' > tests/check_fix.sh && fix; F="$(git rev-parse HEAD)"; MB="$(git merge-base main HEAD)"
+  out_json '[]'; "$SR" run --change "$CH" --since "$H1" >/dev/null
+}
+fpsame "$TMP/fpm9"; mrec >/dev/null 2>"$TMP/m10"; rc=$?; git add -A && git commit -qm "measured proof"
+"$SR" run --change "$CH" --since "$F" >/dev/null
+check "081 AC-8 the same test at failed_on and passed_on needs no mutation" '[ "$rc" = 0 ] && [ "$(proof 2 status)" = failed ] && [ "$(proof 3 status)" = proven ]'
+
+fpflaky "$TMP/fpm6"; mline '{"runs": 10, "failures_before": 2, "mutation_failures": 10}'
 printf '  proof_min_runs: x\n' >> .specclaw/config.yaml && git commit -qam minx; r=2
 for v in 0 abc; do
   perl -pi -e "s/proof_min_runs: .*/proof_min_runs: $v/" .specclaw/config.yaml && git commit -qam "min $v"; r=$((r + 1))
@@ -685,8 +702,12 @@ A=1 mrec >/dev/null 2>"$TMP/m3"; rc3=$?
 "$SR" proof --change "$CH" --failed-on "$MB" --passed-on "$F" --tests tests/check_fix.sh --command c --runs 50 >/dev/null 2>"$TMP/m4"; rc4=$?
 "$SR" proof --change "$CH" --failed-on "$MB" --passed-on "$F" --tests tests/check_fix.sh --command c --mutation m >/dev/null 2>"$TMP/m5"; rc5=$?
 check "081 AC-4 proof refuses a measured record the gate would reject, says why, exits 2 and writes nothing" '[ "$rc1$rc2$rc3$rc4$rc5" = 22222 ] && grep -qF "49 runs, fewer than review.proof_min_runs (50)" "$TMP/m1" && grep -qF "failures_before is 0" "$TMP/m2" && grep -qF "failures_after is 1" "$TMP/m3" && grep -qF "all four" "$TMP/m4" && grep -qF -- "--mutation" "$TMP/m5" && [ ! -e "$RD/proof.jsonl" ]'
-out="$(mrec --mutation "drop the fake clock")"; rc=$?
-check "081 AC-4 a good measured record is written and summarised" '[ "$rc" = 0 ] && grep -q "8/50" <<<"$out" && grep -q "48 CPU hogs" <<<"$out" && tail -1 "$RD/proof.jsonl" | python3 -c "import json,sys; e=json.load(sys.stdin); assert (e[\"runs\"], e[\"failures_before\"], e[\"failures_after\"], e[\"load\"], e[\"mutation\"]) == (50, 8, 0, \"48 CPU hogs\", \"drop the fake clock\"), e"'
+mrec >/dev/null 2>"$TMP/m7"; rc7=$?
+mrec --mutation "" --mutation-failures 50 >/dev/null 2>"$TMP/m8"; rc8=$?
+mrec --mutation m --mutation-failures 49 >/dev/null 2>"$TMP/m9"; rc9=$?
+check "081 AC-8 proof refuses a changed test with no mutation, an empty mutation and one not red every run" '[ "$rc7$rc8$rc9" = 222 ] && grep -qF "changed between failed_on and passed_on" "$TMP/m7" && grep -qF "the mutation is empty" "$TMP/m8" && grep -qF "failed 49 of 50 runs" "$TMP/m9" && [ ! -e "$RD/proof.jsonl" ]'
+out="$(mrec "${MUT[@]}")"; rc=$?
+check "081 AC-4 a good measured record is written and summarised" '[ "$rc" = 0 ] && grep -q "8/50" <<<"$out" && grep -q "48 CPU hogs" <<<"$out" && tail -1 "$RD/proof.jsonl" | python3 -c "import json,sys; e=json.load(sys.stdin); assert (e[\"runs\"], e[\"failures_before\"], e[\"failures_after\"], e[\"load\"], e[\"mutation\"], e[\"mutation_failures\"]) == (50, 8, 0, \"48 CPU hogs\", \"drop the fake clock\", 50), e"'
 
 # 061 AC-7: promotion threshold — 3 changes by default, review.learn_threshold overrides.
 mkrepo "$TMP/lt"

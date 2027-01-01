@@ -58,15 +58,33 @@ def _measured_fields(cfg, e):
         return "no load condition stated"
     if not (isinstance(e.get("commands"), list) and e["commands"] and isinstance(e.get("tests"), list) and e["tests"]):
         return "no commands or tests recorded"
+    if "mutation" in e or "mutation_failures" in e:
+        if not isinstance(e.get("mutation"), str) or not e["mutation"].strip():
+            return "the mutation is empty: say what was broken"
+        if type(e.get("mutation_failures")) is not int or e["mutation_failures"] != runs:
+            return (f"the mutation failed {e.get('mutation_failures')!r} of {runs} runs: the fix's test must fail every "
+                    f"run with the guarded code broken")
     return None
+
+
+def _blob(cfg, sha, path):
+    r = subprocess.run(["git", "-C", cfg.root, "rev-parse", "--verify", "-q", f"{sha}:{path}"], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else None
 
 
 def _absent_at(cfg, sha, tests):
     """Why a measured run on `sha` proves nothing when a recorded test is not there, or None: every run of a
     missing file fails, on the file, not on the timing."""
-    absent = [t for t in tests if subprocess.run(["git", "-C", cfg.root, "cat-file", "-e", f"{sha}:{t}"],
-                                                  capture_output=True).returncode]
+    absent = [t for t in tests if _blob(cfg, sha, t) is None]
     return f"failed_on {sha[:10]} has no {', '.join(absent)}: the commit before must already hold the tests" if absent else None
+
+
+def _unmutated(cfg, pre, fixed, e):
+    """Why a measured run proves nothing without a mutation, or None: when a test differs between the two commits,
+    the runs before ran the old test, so only a mutation shows the fix's test fails with the guarded code broken."""
+    changed = [] if "mutation" in e else [t for t in e["tests"] if _blob(cfg, pre, t) != _blob(cfg, fixed, t)]
+    return (f"{', '.join(changed)} changed between failed_on and passed_on: a measured proof then needs --mutation "
+            f"and --mutation-failures (the fix's test red every run with the guarded code broken)") if changed else None
 
 
 def _measured_gap(cfg, e, proof):
@@ -82,7 +100,7 @@ def _measured_gap(cfg, e, proof):
     missing = sorted(set(proof["tests"]) - set(e["tests"]))
     if missing:
         return f"its tests do not include {', '.join(missing)}"
-    why = _absent_at(cfg, pre, e["tests"])
+    why = _absent_at(cfg, pre, e["tests"]) or _unmutated(cfg, pre, fixed, e)
     if why:
         return why
     if not _ancestor(cfg, pre, proof["base"]):
@@ -94,11 +112,12 @@ def _measured_gap(cfg, e, proof):
     return None
 
 
-def record_proof(cfg, change, failed_on, passed_on, tests, commands, measured=None, mutation=None):
+def record_proof(cfg, change, failed_on, passed_on, tests, commands, measured=None, mutation=None, mutation_failures=None):
     """Record that `tests` failed on `failed_on` and passed on `passed_on`, run elsewhere with `commands`.
 
     `measured` ({runs, load, failures_before, failures_after}, all or none) makes it a measured run; it is
-    refused when the gate would reject its fields. `mutation` describes a mutation check of a measured run."""
+    refused when the gate would reject its fields. `mutation` says what a mutation check of a measured run broke and
+    `mutation_failures` how many of its runs failed."""
     cdir = rc.change_dir(cfg, change)
     pre, fixed = rc.resolve_since(cfg, failed_on, "--failed-on"), rc.resolve_since(cfg, passed_on, "--passed-on")
     tests, commands = [t.strip() for t in tests if t.strip()], [c.strip() for c in commands if c.strip()]
@@ -110,11 +129,13 @@ def record_proof(cfg, change, failed_on, passed_on, tests, commands, measured=No
     given = {k: v for k, v in (measured or {}).items() if v is not None}
     if given and set(given) != set(MEASURED):
         raise rc.ReviewError("a measured proof needs all four of --runs, --load, --failures-before and --failures-after")
-    if mutation is not None and not given:
-        raise rc.ReviewError("--mutation belongs to a measured proof (--runs, --load, --failures-before, --failures-after)")
+    mut = {k: v for k, v in (("mutation", mutation), ("mutation_failures", mutation_failures)) if v is not None}
+    if mut and not given:
+        raise rc.ReviewError("--mutation and --mutation-failures belong to a measured proof (--runs, --load, --failures-before, --failures-after)")
     if given:
-        e.update(given, **({"mutation": mutation} if mutation else {}))
-        why = _measured_fields(cfg, e) or _absent_at(cfg, pre, e["tests"])
+        e.update(given, **mut)
+        e["load"] = e["load"].strip()
+        why = _measured_fields(cfg, e) or _absent_at(cfg, pre, e["tests"]) or _unmutated(cfg, pre, fixed, e)
         if why:
             raise rc.ReviewError(f"measured proof refused: {why}")
     os.makedirs(os.path.dirname(_proof_file(cdir)), exist_ok=True)
@@ -141,7 +162,7 @@ def with_recorded_proof(cfg, cdir, proof):
                             reason=f"measured run elsewhere under {e['load']}: {len(e['tests'])} test file(s) fail "
                                    f"{e['failures_before']}/{runs} on {e['failed_on'][:10]} and pass {runs}/{runs} on "
                                    f"{fixed[:10]} ({'; '.join(e['commands'])})"
-                                   + (f"; mutation: {e['mutation']}" if e.get("mutation") else ""))
+                                   + (f"; mutation: {e['mutation']} ({e['mutation_failures']}/{runs} red)" if "mutation" in e else ""))
             rejected = rejected or why
         elif (proof["status"] == "not_proven" and e.get("failed_on") == proof["against"] and e.get("commands")
                 and e.get("tests") and set(proof["tests"]) <= set(e["tests"]) and re.fullmatch(r"[0-9a-f]{40,64}", fixed)
