@@ -39,4 +39,5 @@ Always applies. Listed presets add to it; `preset_overrides` in `config.yaml` ma
 ## Checks
 - `specclaw-preset-check .` enforces the line limit, the comment rule and any preset structure rule.
 - `specclaw-quality-scan . --gate` enforces the duplication and complexity thresholds.
+- `specclaw-file-length .` enforces `quality.file_length_max` (default 500 lines per production source file, tests left out, `0` = off) in every project. Plan new code so no file passes it; a file nearing it is split inside the change. Files already over it: `specclaw-file-length . --write-baseline` holds each to its current length.
 - Violations older than the project: `specclaw-preset-check . --write-baseline && specclaw-quality-scan . --write-baseline` records them in `.specclaw/gate-baseline.json`; commit it. Then only new violations fail; `stale` entries were fixed.

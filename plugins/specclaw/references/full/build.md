@@ -279,6 +279,7 @@ a PR URL is how a hand-rolled `gh pr create` gets normalised. If a PR is wanted,
 
 - **Fresh context always** — each agent gets ONLY what `specclaw-build-context` produces. No stale context.
 - **Parallel within waves, sequential across waves.**
+- **File length** — no production source file passes `quality.file_length_max` (default 500 lines); verify fails it with `specclaw-file-length .`. A task that would take a file near the limit splits that file by responsibility inside the change, never in a later one.
 - **Fail-fast on dependencies** — if a task fails, all dependents are immediately marked failed.
 - **Agent guardrails** — every coding agent is auto-prepended four behavioral rules (Think Before Coding, Simplicity First, Surgical Changes, Goal-Driven Execution), vendored verbatim from Andrej Karpathy's CLAUDE.md. See `references/agent-guardrails.md`. Injection happens inside `specclaw-build-context`; no config flag.
 - **Loop-aware** — when `loop.enabled: true` (the default), this build is one turn of the autonomous loop driven by `/specclaw-extras:loop`, which re-runs verify+review and fixes the smallest diff until every gate is green or a guardrail halts. Build produces the first implementation; the loop remediates it. When `loop.enabled: false`, build behaves single-pass exactly as documented above — no loop, no extra files.
