@@ -38,15 +38,17 @@ stated load at both commits; the gate checks it and accepts it in place of the s
   5. `load` is a non-empty string; `commands` and `tests` are non-empty lists;
   6. `failed_on` and `passed_on` resolve to commits here;
   7. `tests` covers every test of the proof;
-  8. `failed_on` is the proof's pre-fix commit (`base`) or an ancestor of it;
-  9. `failed_on` is an ancestor of `passed_on` and not the same commit;
-  10. `passed_on` is in HEAD's history and only records follow it (`_final_pass_drift`).
+  8. every recorded test exists at `failed_on` (a run of a missing file fails on the file, not on the
+     timing; review round 2, B6);
+  9. `failed_on` is the proof's pre-fix commit (`base`) or an ancestor of it;
+  10. `failed_on` is an ancestor of `passed_on` and not the same commit;
+  11. `passed_on` is in HEAD's history and only records follow it (`_final_pass_drift`).
 - **FR-3** Accepted: status `proven`, `recorded` the entry, `here` the reason the proof had here, and a
   reason naming the load, both counts, both commits, the commands and the mutation when given.
 - **FR-4** Rejected: the proof keeps its status; its reason ends with `; measured proof rejected: <why>`
   for the newest measured record. The finding stays carried in `block` mode.
-- **FR-5** `proof` refuses (exit 2, nothing written) a measured record that fails checks 1-5 or 9, with the
-  same reason.
+- **FR-5** `proof` refuses (exit 2, nothing written) a measured record that fails checks 1-5, 8 or 10, with
+  the same reason.
 - **FR-6** The single-run proof and the ordinary recorded run behave as before; an ordinary record never
   overrides `failed`.
 
@@ -64,12 +66,12 @@ stated load at both commits; the gate checks it and accepts it in place of the s
   pass right after a failed round; the verdict is then clean. A `not_proven` proof (tests cannot run here)
   is closed the same way.
 - **AC-2** Fail closed: a hand-written record with runs 49, failures_before 0, failures_after 1, runs
-  `"fifty"`, no load, an unresolvable `failed_on`, tests that miss the proof's, `failed_on` after the
-  pre-fix commit, or a code change after `passed_on` leaves the proof at its status, with
+  `"fifty"`, no load, an unresolvable `failed_on`, tests that miss the proof's, a test absent at `failed_on`, `failed_on` after
+  the pre-fix commit, or a code change after `passed_on` leaves the proof at its status, with
   `measured proof rejected:` and the specific reason, and the major carried.
 - **AC-3** `review.proof_min_runs: 10` accepts 10 runs; `0` and `abc` reject with a reason naming the key.
-- **AC-4** `proof` refuses runs below the minimum, failures_before 0, failures_after 1, a partial flag set
-  and `--mutation` alone (exit 2, no `proof.jsonl` line); a good measured record is written and its
+- **AC-4** `proof` refuses runs below the minimum, failures_before 0, failures_after 1, a test absent at
+  `--failed-on`, a partial flag set and `--mutation` alone (exit 2, no `proof.jsonl` line); a good measured record is written and its
   summary printed.
 - **AC-5** The existing fix-proof rows pass unchanged (single run, ordinary recorded run, failed never
   overridden by an ordinary record).

@@ -600,6 +600,8 @@ check "fix proof: a recorded run never overrides tests that ran here and pass on
 # one run at the pre-fix commit passes and the proof fails; N runs under a stated load, recorded elsewhere,
 # show the rate before (at least one failure) and after (none). 'exit 0' stands in for the flaky test.
 fpflaky() {  # $1 repo; round 2's test passes on the pre-fix commit here: proof failed at the fix $F
+  # The flaky test is on main at the fork point (mkrepo commits what $1 holds); NEW_TEST=1: the fix adds it
+  [ -n "${NEW_TEST:-}" ] || { mkdir -p "$1/tests" && echo 'exit 0 # a fixed sleep' > "$1/tests/check_fix.sh"; }
   fpround "$1" "sh {files}"
   mkdir -p tests && echo 'exit 0' > tests/check_fix.sh && fix; F="$(git rev-parse HEAD)"; MB="$(git merge-base main HEAD)"
   out_json '[]'; "$SR" run --change "$CH" --since "$H1" >/dev/null
@@ -630,6 +632,7 @@ check "081 AC-1 then the final pass is clean and the verdict OK" '"$SR" verdict 
 fpflaky "$TMP/fpm2"; mrec --mutation "drop the fake clock: 50/50 red" >/dev/null && git add -A && git commit -qm "measured proof"
 "$SR" run --change "$CH" --final >/dev/null; rc=$?
 check "081 AC-1 a final pass right after the failed round accepts a measured run and names its mutation" '[ "$rc" = 0 ] && [ "$(proof 3 status)" = proven ] && proof 3 reason | grep -q "drop the fake clock" && "$SR" verdict --change "$CH" >/dev/null'
+mkdir -p "$TMP/fpm3/tests" && echo 'exit 1' > "$TMP/fpm3/tests/check_fix.sh"
 fpgap "$TMP/fpm3"; MB="$(git merge-base main HEAD)"; mrec >/dev/null && git add -A && git commit -qm "measured proof"
 "$SR" run --change "$CH" --since "$F" >/dev/null; rc=$?
 check "081 AC-1 a measured run closes a not-proven proof too" '[ "$rc" = 0 ] && [ "$(proof 3 status)" = proven ] && proof 3 reason | grep -q "^measured run"'
@@ -651,8 +654,15 @@ done 3<<'ROWS'
 {"commands": []}|no commands or tests recorded
 {"failed_on": "0" * 40}|is not a commit here
 {"tests": ["tests/other.sh"]}|its tests do not include tests/check_fix.sh
+{"tests": ["tests/check_fix.sh", "tests/new.sh"]}|has no tests/new.sh: the commit before must already hold the tests
 {"failed_on": F}|is not the pre-fix commit
 ROWS
+NEW_TEST=1 fpflaky "$TMP/fpm8"; mline '{}'
+"$SR" run --change "$CH" --since "$F" >/dev/null
+check "081 AC-2 a measured run on a commit before the test existed (every run fails on the missing file) is rejected" '[ "$(proof 3 status)" = failed ] && proof 3 reason | grep -qF "measured proof rejected: failed_on ${MB:0:10} has no tests/check_fix.sh" && [ "$(carried 3)" = 1 ]'
+git rm -q "$RD/proof.jsonl" && git commit -qm "drop the record"; mrec >/dev/null 2>"$TMP/m6"; rc=$?
+check "081 AC-4 proof refuses a measured run on a commit before the test existed, exits 2 and writes nothing" '[ "$rc" = 2 ] && grep -qF "has no tests/check_fix.sh" "$TMP/m6" && [ ! -e "$RD/proof.jsonl" ]'
+
 fpflaky "$TMP/fpm5"; mrec >/dev/null; echo '# later' >> b.py && git add -A && git commit -qm "code after the measured run"
 "$SR" run --change "$CH" --since "$F" >/dev/null
 check "081 AC-2 a code change after passed_on makes the measured run stale: rejected" '[ "$(proof 3 status)" = failed ] && proof 3 reason | grep -qF "measured proof rejected: passed_on ${F:0:10}" && [ "$(carried 3)" = 1 ]'

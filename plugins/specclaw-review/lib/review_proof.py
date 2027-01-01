@@ -61,6 +61,14 @@ def _measured_fields(cfg, e):
     return None
 
 
+def _absent_at(cfg, sha, tests):
+    """Why a measured run on `sha` proves nothing when a recorded test is not there, or None: every run of a
+    missing file fails, on the file, not on the timing."""
+    absent = [t for t in tests if subprocess.run(["git", "-C", cfg.root, "cat-file", "-e", f"{sha}:{t}"],
+                                                  capture_output=True).returncode]
+    return f"failed_on {sha[:10]} has no {', '.join(absent)}: the commit before must already hold the tests" if absent else None
+
+
 def _measured_gap(cfg, e, proof):
     """The first reason a measured record does not prove this round's fix, or None."""
     why = _measured_fields(cfg, e)
@@ -74,6 +82,9 @@ def _measured_gap(cfg, e, proof):
     missing = sorted(set(proof["tests"]) - set(e["tests"]))
     if missing:
         return f"its tests do not include {', '.join(missing)}"
+    why = _absent_at(cfg, pre, e["tests"])
+    if why:
+        return why
     if not _ancestor(cfg, pre, proof["base"]):
         return f"failed_on {pre[:10]} is not the pre-fix commit {proof['base'][:10]} or an ancestor of it"
     if pre == fixed or not _ancestor(cfg, pre, fixed):
@@ -103,7 +114,7 @@ def record_proof(cfg, change, failed_on, passed_on, tests, commands, measured=No
         raise rc.ReviewError("--mutation belongs to a measured proof (--runs, --load, --failures-before, --failures-after)")
     if given:
         e.update(given, **({"mutation": mutation} if mutation else {}))
-        why = _measured_fields(cfg, e)
+        why = _measured_fields(cfg, e) or _absent_at(cfg, pre, e["tests"])
         if why:
             raise rc.ReviewError(f"measured proof refused: {why}")
     os.makedirs(os.path.dirname(_proof_file(cdir)), exist_ok=True)

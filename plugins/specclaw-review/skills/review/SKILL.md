@@ -54,7 +54,7 @@ Tools: the `specclaw-review` MCP server (`review_run`, `review_verdict`, `memory
        `--mutation '<what was broken>: <result>'`) to the `proof` line. It closes a `failed` or `not proven`
        proof when N is at least `review.proof_min_runs` (default 50), the commit before fails at least once,
        the fix passes every run, `--failed-on` is the pre-fix commit or an ancestor of it (such as the base
-       branch at the fork point), and only records follow `--passed-on`. Otherwise the round says
+       branch at the fork point) that already holds the tests, and only records follow `--passed-on`. Otherwise the round says
        `measured proof rejected: <why>`.
      - The proof is per round. The reviewer decides which findings are fixed: the `--since` re-review
        re-reports a finding or does not.
