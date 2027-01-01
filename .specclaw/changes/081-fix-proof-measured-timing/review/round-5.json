@@ -1,0 +1,121 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 0,
+  "minor": 2
+ },
+ "escalated": [],
+ "files": [
+  ".claude-plugin/marketplace.json",
+  "plugins/specclaw-bf/.claude-plugin/plugin.json",
+  "plugins/specclaw-bf/.codex-plugin/plugin.json",
+  "plugins/specclaw-dash/.claude-plugin/plugin.json",
+  "plugins/specclaw-dash/.codex-plugin/plugin.json",
+  "plugins/specclaw-extras/.claude-plugin/plugin.json",
+  "plugins/specclaw-extras/.codex-plugin/plugin.json",
+  "plugins/specclaw-fleet/.claude-plugin/plugin.json",
+  "plugins/specclaw-fleet/.codex-plugin/plugin.json",
+  "plugins/specclaw-review/.claude-plugin/plugin.json",
+  "plugins/specclaw-review/.codex-plugin/plugin.json",
+  "plugins/specclaw-review/bin/specclaw-review",
+  "plugins/specclaw-review/lib/review_core.py",
+  "plugins/specclaw-review/lib/review_proof.py",
+  "plugins/specclaw-review/skills/review/SKILL.md",
+  "plugins/specclaw-review/tests/run-review-tests.sh",
+  "plugins/specclaw-sync/.claude-plugin/plugin.json",
+  "plugins/specclaw-sync/.codex-plugin/plugin.json",
+  "plugins/specclaw/.claude-plugin/plugin.json",
+  "plugins/specclaw/.codex-plugin/plugin.json"
+ ],
+ "final": true,
+ "findings": [
+  {
+   "class": "other",
+   "file": "plugins/specclaw-review/lib/review_proof.py",
+   "fp": "3c61509653bd",
+   "in_delta": true,
+   "line": 172,
+   "message": "`rejected` keeps the first rejection from the newest measured record in proof.jsonl, even when that record belongs to an earlier round and has nothing to do with this round's fix. The round's reason then shows an unrelated 'measured proof rejected: ...' (for example 'its tests do not include X' from a round-2 record) in place of the round's own gap. Only name a rejected record whose failed_on is an ancestor of proof['base'] and whose tests overlap proof['tests'], or name the record (its passed_on) in the message.",
+   "original_severity": "minor",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B3",
+   "scenario": "Round 2 is proven by a measured record (failed_on MB, passed_on F1). Round 4 fixes a different test and its proof fails. Round 4's reason ends with '; measured proof rejected: its tests do not include tests/other.sh', taken from the round-2 record, although no measured run was ever recorded for round 4.",
+   "severity": "minor",
+   "unclassified": false
+  },
+  {
+   "class": "other",
+   "file": "plugins/specclaw-review/lib/review_proof.py",
+   "fp": "6e7ee9d84296",
+   "in_delta": true,
+   "line": 158,
+   "message": "A record is treated as measured only when it holds one of the MEASURED keys. A hand-written line with `mutation`/`mutation_failures` but no runs/load/failures keys takes the plain-record path, and its mutation fields are silently ignored. `record_proof` refuses this combination, but the gate does not. Add `mutation` and `mutation_failures` to the trigger in `with_recorded_proof` (e.g. `any(k in e for k in MEASURED + (\"mutation\", \"mutation_failures\"))`), so that such a line is rejected with a reason.",
+   "original_severity": "minor",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B6",
+   "scenario": "A proof.jsonl line {failed_on: against, passed_on: F, tests: [...], commands: [...], mutation: \"x\", mutation_failures: 3} closes a not_proven round as a plain 'recorded run elsewhere'. The malformed mutation fields are not flagged.",
+   "severity": "minor",
+   "unclassified": false
+  }
+ ],
+ "fix_proof": {
+  "against": "4b4944f0e739966ace956d7d2f2315bd54b1ca08",
+  "base": "4b4944f0e739966ace956d7d2f2315bd54b1ca08",
+  "here": "the tests timed out at 0001583046",
+  "mode": "block",
+  "reason": "recorded run elsewhere: 1 test file(s) fail on 4b4944f0e7 and pass on 3754ae01ad (WSL Ubuntu LF clone (C:/Users/Public/s081/run.sh): bash plugins/specclaw-review/tests/run-review-tests.sh with 3754ae0's test file on 42ed3fa's code (4b4944f plus records only): exit 1, 11 failure(s); on 3754ae0's code and tests: exit 0, 233 PASS (reports/T1.md))",
+  "recorded": {
+   "commands": [
+    "WSL Ubuntu LF clone (C:/Users/Public/s081/run.sh): bash plugins/specclaw-review/tests/run-review-tests.sh with 3754ae0's test file on 42ed3fa's code (4b4944f plus records only): exit 1, 11 failure(s); on 3754ae0's code and tests: exit 0, 233 PASS (reports/T1.md)"
+   ],
+   "failed_on": "4b4944f0e739966ace956d7d2f2315bd54b1ca08",
+   "passed_on": "3754ae01ad6f894b58e27bd8b0b22e880e93ef33",
+   "tests": [
+    "plugins/specclaw-review/tests/run-review-tests.sh"
+   ],
+   "ts": 1798831105
+  },
+  "status": "proven",
+  "tests": [
+   "plugins/specclaw-review/tests/run-review-tests.sh"
+  ]
+ },
+ "head": "0001583046035dfa8f85798ab143824f7a0318bd",
+ "impact": [
+  ".github/workflows/ci.yml",
+  ".github/workflows/fleet-image.yml",
+  "plugins/specclaw-bf/bin/specclaw-bf-domain-collect",
+  "plugins/specclaw-bf/tests/run-narration-gate-tests.sh",
+  "plugins/specclaw-bf/tests/run-prototype-byte-identity-tests.sh",
+  "plugins/specclaw-bf/tests/run-quality-tests.sh",
+  "plugins/specclaw-dash/hooks/core/scan.ts",
+  "plugins/specclaw-dash/tests/loops.spec.ts",
+  "plugins/specclaw-dash/tests/pane.test.tsx",
+  "plugins/specclaw-dash/tests/scan.spec.ts",
+  "plugins/specclaw-dash/tests/view.spec.ts",
+  "plugins/specclaw-fleet/lib/dispatch.sh",
+  "plugins/specclaw-fleet/lib/feature-run.sh",
+  "plugins/specclaw-fleet/lib/trigger.sh",
+  "plugins/specclaw-fleet/pipelines/dispatch-hosted.yml",
+  "plugins/specclaw-fleet/pipelines/dispatch.yml",
+  "plugins/specclaw-fleet/tests/cases/ac10_pipeline_refs.sh",
+  "plugins/specclaw-fleet/tests/cases/ac10_pipeline_script.sh",
+  "plugins/specclaw-fleet/tests/cases/ac11_config.sh",
+  "plugins/specclaw-fleet/tests/cases/ac15_delivery.sh"
+ ],
+ "model": "opus",
+ "passes": [
+  "review"
+ ],
+ "prompt_chars": 61292,
+ "round": 5,
+ "since": null,
+ "status": "clean",
+ "system_chars": 12428,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798839844,
+ "ts_start": 1798831175
+}

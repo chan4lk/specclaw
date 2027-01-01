@@ -7,8 +7,11 @@
 #   specclaw-review run --change <c> [--since <sha>] [--final]
 #                                                      one round; exit 0 clean, 1 open, 3 not run, 4 escalate
 #   specclaw-review proof --change <c> --failed-on <sha> --passed-on <sha> --tests <f>... --command <cmd> [--command ...]
+#            [--runs N --load <text> --failures-before K --failures-after M [--mutation <text> --mutation-failures N]]
 #                                                      record a fix proof run elsewhere, for a proof that could not
-#                                                      run here; the next --since round or --final accepts it
+#                                                      run here; the next --since round or --final accepts it.
+#                                                      With --runs..: a measured run (N repeats under a load), which
+#                                                      also proves a timing fix whose single-run proof failed
 #   specclaw-review verdict --change <c> [--pr-line] [--check-head] [--head <sha>]
 #                                                      exit 0 only when clean + final pass at HEAD
 #                                                      --head: also only when the final pass ran at exactly
@@ -33,6 +36,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
 import review_core as rc  # noqa: E402
 import review_memory as mem  # noqa: E402
+import review_proof as rp  # noqa: E402
 
 
 def main(argv):
@@ -51,6 +55,12 @@ def main(argv):
     pf.add_argument("--passed-on", required=True)
     pf.add_argument("--tests", nargs="+", required=True)
     pf.add_argument("--command", dest="commands", action="append", required=True)
+    pf.add_argument("--runs", type=int)
+    pf.add_argument("--load")
+    pf.add_argument("--failures-before", type=int)
+    pf.add_argument("--failures-after", type=int)
+    pf.add_argument("--mutation")
+    pf.add_argument("--mutation-failures", type=int)
     v = sub.add_parser("verdict")
     v.add_argument("--change", required=True)
     v.add_argument("--pr-line", action="store_true")
@@ -105,9 +115,13 @@ def main(argv):
                 print(f"  NOT RUN: {rec['error']}", file=sys.stderr)
             return rc.EXIT_BY_STATUS[rec["status"]]
         elif a.cmd == "proof":
-            e = rc.record_proof(cfg, a.change, a.failed_on, a.passed_on, a.tests, a.commands)
-            print(f"recorded: {len(e['tests'])} test file(s) fail on {e['failed_on'][:10]} and pass on "
-                  f"{e['passed_on'][:10]}; commit it, then the next --since round or --final accepts it")
+            e = rp.record_proof(cfg, a.change, a.failed_on, a.passed_on, a.tests, a.commands,
+                                {k: getattr(a, k) for k in rp.MEASURED}, a.mutation, a.mutation_failures)
+            n = e.get("runs")
+            print(f"recorded: {len(e['tests'])} test file(s) fail "
+                  + (f"{e['failures_before']}/{n} " if n else "") + f"on {e['failed_on'][:10]} and pass "
+                  + (f"{n}/{n} " if n else "") + f"on {e['passed_on'][:10]}" + (f" under {e['load']}" if n else "")
+                  + "; commit it, then the next --since round or --final accepts it")
         elif a.cmd == "verdict" and a.head:
             code, line, round_file = rc.verdict_at(cfg, a.change, a.head)
             print(line)

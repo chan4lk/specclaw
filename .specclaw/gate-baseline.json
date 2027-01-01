@@ -13,7 +13,7 @@
   {"tool": "file-length", "rule": "file_length", "file": "plugins/specclaw-bf/bin/specclaw-bf-status", "symbol": "", "lines": 997},
   {"tool": "file-length", "rule": "file_length", "file": "plugins/specclaw-bf/bin/specclaw-bf-ui", "symbol": "", "lines": 1298},
   {"tool": "file-length", "rule": "file_length", "file": "plugins/specclaw-extras/bin/specclaw-party", "symbol": "", "lines": 1046},
-  {"tool": "file-length", "rule": "file_length", "file": "plugins/specclaw-review/lib/review_core.py", "symbol": "", "lines": 1286},
+  {"tool": "file-length", "rule": "file_length", "file": "plugins/specclaw-review/lib/review_core.py", "symbol": "", "lines": 1232},
   {"tool": "file-length", "rule": "file_length", "file": "plugins/specclaw-sync/bin/specclaw-azdo-issue", "symbol": "", "lines": 625},
   {"tool": "file-length", "rule": "file_length", "file": "plugins/specclaw-sync/bin/specclaw-azdo-pr", "symbol": "", "lines": 710},
   {"tool": "file-length", "rule": "file_length", "file": "plugins/specclaw-sync/bin/specclaw-gh-sync", "symbol": "", "lines": 829},

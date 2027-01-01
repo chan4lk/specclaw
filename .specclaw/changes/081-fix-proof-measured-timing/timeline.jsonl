@@ -1,0 +1,1 @@
+{"kind":"handover","at":"2027-01-01T15:20:41Z","task":"review","next":"re-run specclaw-review --final (round 1 not_run: backend output no JSON array), verdict, verify-report, push fork, PR to chan4lk/specclaw, CI green, merge; see handover.md"}
