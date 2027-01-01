@@ -1,0 +1,42 @@
+# Paths that are not production code: "<group> <case> <glob>", git glob pathspecs.
+# specclaw-verify size (the size cap) leaves out the test and other groups; specclaw-file-length also
+# leaves out the length group, and counts the test group when quality.file_length_tests is true.
+# icase matches ignoring case. CamelCase test names are cased: ignoring case, *test.* would also leave
+# out production files such as latest.ts. Projects extend this with pr.size_exclude.
+other icase .specclaw/**
+test icase **/test/**
+test icase **/tests/**
+test icase **/spec/**
+test icase **/specs/**
+test icase **/__tests__/**
+test icase **/testdata/**
+test icase **/testfixtures/**
+test icase **/*.*tests/**
+test icase **/*.test/**
+test icase **/*.test.*
+test icase **/*.spec.*
+test icase **/*_test.*
+test icase **/*_spec.*
+test icase **/test_*
+other icase **/*.lock
+other icase **/*.lockb
+other icase **/package-lock.json
+other icase **/pnpm-lock.yaml
+other icase **/go.sum
+other icase **/generated/**
+other icase **/*.generated.*
+other icase **/*.min.*
+test cased **/*Test.*
+test cased **/*Tests.*
+test cased **/*Spec.*
+test cased **/*Test/**
+test cased **/*Tests/**
+length icase **/vendor/**
+length icase **/third_party/**
+length icase **/node_modules/**
+length icase **/bower_components/**
+length icase **/*.d.ts
+length icase **/*.pb.*
+length icase **/*.g.cs
+length icase **/*.designer.cs
+length icase **/migrations/**
