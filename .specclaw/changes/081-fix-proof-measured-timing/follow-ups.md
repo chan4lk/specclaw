@@ -10,3 +10,4 @@ Deferred by the review loop: minors and pre-existing findings.
   valid 2412-byte JSON array (rc 0, empty stderr) and parsed: no parser defect shown, round 1 was a transient
   backend reply without the array. Follow-up: on exit 3 save the raw reply under `review/` (or put its tail in
   the error) so the next one is diagnosable.
+- [minor B10] `plugins/specclaw-review/skills/review/SKILL.md:57` The docs disagree on the same check. The new measured-run text says a record holds only when 'only records follow `--passed-on`'. The paragraph above it describes the same `_final_pass_drift` check as 'only records or docs changed after `--passed-on`'. Use one wording that matches what `_final_pass_drift` allows. (round 3) <!-- fp:e24f4cec3c44 class:other -->
