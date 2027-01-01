@@ -1,0 +1,11 @@
+{
+  "change": "080-file-length-gate",
+  "phase": "tasks",
+  "branch": "",
+  "phases": {
+    "proposal": {"status":"approved","at":"2027-01-01T12:44:15Z"},
+    "spec": {"status":"done","at":"2027-01-01T12:48:20Z"},
+    "design": {"status":"done","at":"2027-01-01T12:49:52Z"},
+    "tasks": {"status":"done","at":"2027-01-01T12:53:26Z"}
+  }
+}
