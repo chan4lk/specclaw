@@ -12,7 +12,7 @@
 | Spec | ✅ Done |  |
 | Design | ✅ Done |  |
 | Tasks | ✅ Done |  |
-| Build | {{build_status}} | {{build_notes}} |
+| Build | ✅ Done |  |
 | Verify | {{verify_status}} | {{verify_notes}} |
 
 ## Task Progress

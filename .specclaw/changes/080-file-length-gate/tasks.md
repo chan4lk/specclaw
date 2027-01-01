@@ -14,7 +14,7 @@ repo's baseline and the version bump.
 
 ### Wave 1
 
-- [ ] `T1` — File length gate, sized baseline entries and the shared path list (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-8)
+- [x] `T1` — File length gate, sized baseline entries and the shared path list (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-8)
   - Files: plugins/specclaw/bin/specclaw-file-length, plugins/specclaw/lib/non-production-paths.txt, plugins/specclaw/lib/gate_baseline.py, plugins/specclaw/bin/specclaw-verify, plugins/specclaw/tests/run-file-length-tests.sh
   - Estimate: medium
   - Kind: backend
@@ -23,7 +23,7 @@ repo's baseline and the version bump.
 
 ### Wave 2
 
-- [ ] `T2` — Template, verify guidance, CI, this repo's baseline, version bump (AC-6, AC-7, AC-9)
+- [x] `T2` — Template, verify guidance, CI, this repo's baseline, version bump (AC-6, AC-7, AC-9)
   - Files: plugins/specclaw/templates/config.yaml, plugins/specclaw/skills/verify/SKILL.md, plugins/specclaw/references/full/verify.md, .github/workflows/ci.yml, .specclaw/gate-baseline.json, plugins/specclaw/tests/run-file-length-tests.sh
   - Estimate: small
   - Kind: docs
@@ -31,7 +31,7 @@ repo's baseline and the version bump.
   - Depends: T1
   - Notes: the version files are plugin.version_files in .specclaw/config.yaml plus specclaw-fleet and specclaw-dash.
 
-- [ ] `T3` — Plan, build and preset guidance (AC-7)
+- [x] `T3` — Plan, build and preset guidance (AC-7)
   - Files: plugins/specclaw/skills/plan/SKILL.md, plugins/specclaw/references/full/plan.md, plugins/specclaw/skills/build/SKILL.md, plugins/specclaw/references/full/build.md, plugins/specclaw/presets/base.md, plugins/specclaw/tests/run-file-length-tests.sh
   - Estimate: small
   - Kind: docs
