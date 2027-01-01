@@ -296,7 +296,7 @@ pr:
   # and deleted against the merge-base with the base branch. Tests (test/, tests/,
   # spec/, specs/, __tests__/, testdata/ and the usual test file names, any case,
   # except CamelCase FooTest.*/FooSpec.* which match case-sensitively; the list is
-  # SIZE_EXCLUDE in bin/specclaw-verify), .specclaw/,
+  # the test and other groups of lib/non-production-paths.txt), .specclaw/,
   # lockfiles and generated files are left out, plus the git glob pathspecs in
   # size_exclude (space-separated, e.g. "docs/** **/*.md"). Over size_cap, verify
   # FAILs unless the proposal has a `Size waiver: <reason>` line; over half, it
@@ -327,7 +327,7 @@ pr:
                     # e2e   — requires e2e test evidence in verify-report + build.test_command set
                     # both  — requires unit + e2e evidence
 
-# Code quality thresholds (optional — /specclaw-bf:bf-quality only)
+# Code quality thresholds (/specclaw-bf:bf-quality, plus the file length gate)
 #
 # The ONLY place these numbers live. The collector holds the same values as its
 # documented defaults and reads nothing else, so a policy change is a config
@@ -336,8 +336,12 @@ pr:
 #
 # A metric no available tool can compute for a language is reported as
 # NOT-MEASURED with a reason, never estimated, so raising a threshold never
-# manufactures coverage. Nothing here gates anything: quality runs are advisory
-# unless invoked as `--compare --gate`.
+# manufactures coverage. Quality runs are advisory unless invoked as
+# `--compare --gate`. One key gates by default: file_length_max (change 080).
+# verify runs `specclaw-file-length .`, which fails on a production source file
+# longer than it; 0 turns the gate off. file_length_tests: true counts tests too.
+# Files already over it are held to their length by `specclaw-file-length .
+# --write-baseline` (.specclaw/gate-baseline.json, shrink-only).
 quality:
   complexity_warn: 10          # cyclomatic complexity per function
   complexity_high: 20
@@ -347,6 +351,8 @@ quality:
   duplication_high: 15
   file_length_warn: 500        # lines per file
   file_length_high: 1000
+  file_length_max: 500         # gate: lines per production source file, 0 = off
+  file_length_tests: false     # true: test files are held to file_length_max too
 
   # Which severity band earns a permanent QI-### id. HIGH | WARN.
   # HIGH by default and deliberately: QI ids are permanent and entries are never

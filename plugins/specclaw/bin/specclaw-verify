@@ -547,21 +547,13 @@ cmd_report() {
 
 # ─── Subcommand: size (change 060) ───────────────────────────────────────────
 
-# Git glob pathspecs never counted as production lines, matched ignoring case. This default is fixed:
-# projects extend it for their own test layouts with pr.size_exclude.
-SIZE_EXCLUDE=('.specclaw/**' '**/test/**' '**/tests/**' '**/spec/**' '**/specs/**' '**/__tests__/**'
-  '**/testdata/**' '**/testfixtures/**' '**/*.*tests/**' '**/*.test/**'
-  '**/*.test.*' '**/*.spec.*' '**/*_test.*' '**/*_spec.*' '**/test_*'
-  '**/*.lock' '**/*.lockb' '**/package-lock.json' '**/pnpm-lock.yaml' '**/go.sum'
-  '**/generated/**' '**/*.generated.*' '**/*.min.*')
-# CamelCase test names (FooTest.java, FooTests.cs, FooSpec.scala, src/integrationTest/) match
-# case-sensitively: ignoring case, *test.* would also leave out production files such as latest.ts.
-SIZE_EXCLUDE_CASED=('**/*Test.*' '**/*Tests.*' '**/*Spec.*' '**/*Test/**' '**/*Tests/**')
-
+# The paths never counted as production lines are the test and other groups of
+# lib/non-production-paths.txt (shared with specclaw-file-length); projects extend them with pr.size_exclude.
 cmd_size() {
   local specclaw_dir="$1" change_name="$2"
   local config="${specclaw_dir}/config.yaml" change_dir="${specclaw_dir}/changes/${change_name}"
-  local root cap mb lines glob extra=() specs=(.)
+  local root cap mb lines glob group icase extra=() specs=(.)
+  local paths="${SCRIPT_DIR}/../lib/non-production-paths.txt"
   root="$(cd "${specclaw_dir}/.." && pwd)"
   [ -d "$change_dir" ] || { echo "size cap: not counted, no change folder ${change_dir}"; return 2; }
   cap="$(yaml_val "$config" pr.size_cap)"
@@ -571,9 +563,14 @@ cmd_size() {
   cap=$((10#$cap))   # 08 is eight, not a bad octal
   [ "$cap" -eq 0 ] && { echo "size cap: off (pr.size_cap: 0)"; return 0; }
   read -ra extra <<<"$(yaml_val "$config" pr.size_exclude)"
-  for glob in "${SIZE_EXCLUDE[@]}"; do specs+=(":(exclude,glob,icase)${glob}"); done
+  [ -r "$paths" ] || { echo "size cap: not counted, cannot read ${paths}"; return 2; }
+  while read -r group icase glob; do
+    glob="${glob%$'\r'}"   # a Windows checkout's CRLF
+    case "$group" in test|other) ;; *) continue ;; esac
+    if [ "$icase" = icase ]; then specs+=(":(exclude,glob,icase)${glob}"); else specs+=(":(exclude,glob)${glob}"); fi
+  done < "$paths"
   # ${extra[@]+...}: an empty array under set -u aborts bash before 4.4 (stock macOS /bin/bash is 3.2).
-  for glob in "${SIZE_EXCLUDE_CASED[@]}" ${extra[@]+"${extra[@]}"}; do specs+=(":(exclude,glob)${glob}"); done
+  for glob in ${extra[@]+"${extra[@]}"}; do specs+=(":(exclude,glob)${glob}"); done
   # shellcheck disable=SC1091  # sourced lib, resolved at runtime
   . "${SCRIPT_DIR}/../lib/base-ref.sh"
   local base_name

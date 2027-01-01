@@ -74,6 +74,8 @@ Turn an approved proposal into an executable plan.
 
 When generating `tasks.md`, apply the same rules `/specclaw:build` injects into coding agents — see `references/agent-guardrails.md`. In particular: **Rule 1 (Think Before Coding)** — state assumptions explicitly in the spec/design and ask if anything is unclear, rather than picking silently between interpretations. **Rule 2 (Simplicity First)** — no speculative tasks, no over-decomposition; if three tasks could be one, make it one.
 
+**File length.** Verify runs `specclaw-file-length .`, which fails on a production source file longer than `quality.file_length_max` (default 500 lines). Plan new code so no file passes it, and when a task grows a file that is near the limit, the task splits that file by responsibility as part of the change; name the new files on its `Files:` line.
+
 ## Teaching mode (if `teach.enabled: true`)
 
 Check with `specclaw-teach .specclaw status`. When enabled, design decisions become the user's, not yours:

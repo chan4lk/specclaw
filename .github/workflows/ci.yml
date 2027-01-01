@@ -98,6 +98,8 @@ jobs:
         run: bash plugins/specclaw/tests/run-done-guard-tests.sh
       - name: Run size-cap tests
         run: bash plugins/specclaw/tests/run-size-cap-tests.sh
+      - name: Run file-length tests
+        run: bash plugins/specclaw/tests/run-file-length-tests.sh
       - name: Run context-gate tests
         run: bash plugins/specclaw/tests/run-context-gate-tests.sh
       - name: Run plugin-split tests

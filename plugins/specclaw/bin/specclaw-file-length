@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+# specclaw-file-length — the file length limit, enforced by default (change 080).
+#
+# Usage: specclaw-file-length [<root>] [--write-baseline]
+#   Fails on a production source file longer than quality.file_length_max (default 500; 0 = off).
+#   Source: a code extension, or no extension and a #! first line. Production: listed by git
+#   (tracked, or untracked and not ignored), outside the test, other and length paths of
+#   lib/non-production-paths.txt and pr.size_exclude; quality.file_length_tests: true counts tests.
+#   Baseline: a .specclaw/gate-baseline.json file-length entry holds a file to its recorded lines.
+# Output: JSON on stdout. Exit: 0 clean or off, 1 violations, 2 config, git or baseline error.
+import json, os, subprocess, sys
+
+sys.dont_write_bytecode = True
+LIB = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib")
+sys.path.insert(0, LIB)
+import gate_baseline  # noqa: E402
+
+# lib/quality-scan.sh's capability table without .sql, plus .vue and .svelte.
+SOURCE = set((".cs .vb .java .kt .kts .js .jsx .mjs .cjs .ts .tsx .py .rb .go .rs .php .swift .scala .lua "
+              ".pl .pm .c .h .cpp .cc .cxx .hpp .m .mm .erl .zig .sol .pas .pp .dpr .dpk .sh .bash .ps1 "
+              ".vue .svelte").split())
+
+
+def config(path, section, field):
+    """The first indented `field:` value in the column-0 `section:` block, as yaml_val strips it."""
+    try:
+        lines = open(path, encoding="utf-8").read().splitlines()
+    except OSError:
+        return ""
+    cur = None
+    for line in lines:
+        if line[:1].strip() and not line.startswith("#"):
+            cur = line.split(":")[0].strip()
+        elif cur == section and line.strip().startswith(field + ":"):
+            val = line.split(":", 1)[1].split(" #")[0].split("\t#")[0].strip()
+            return val[1:-1] if len(val) > 1 and val[0] == val[-1] and val[0] in "\"'" else val
+    return ""
+
+
+def pathspecs(tests, extra):
+    specs = []
+    for line in open(os.path.join(LIB, "non-production-paths.txt"), encoding="utf-8").read().splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[0] in ("other", "length") + (() if tests else ("test",)):
+            specs.append(f":(exclude,glob{',icase' if parts[1] == 'icase' else ''}){parts[2]}")
+    return specs + [f":(exclude,glob){g}" for g in extra]
+
+
+def is_source(path):
+    ext = os.path.splitext(path)[1].lower()
+    if ext:
+        return ext in SOURCE
+    with open(path, "rb") as fh:
+        return fh.read(2) == b"#!"
+
+
+def main(argv):
+    root, write_baseline = ".", False
+    for a in argv:
+        if a == "--write-baseline":
+            write_baseline = True
+        elif a.startswith("-"):
+            print(f"unknown option: {a}", file=sys.stderr)
+            return 2
+        else:
+            root = a
+    cfg = os.path.join(root, ".specclaw", "config.yaml")
+    raw = config(cfg, "quality", "file_length_max") or "500"
+    if not raw.isdigit():
+        print(f"quality.file_length_max must be a whole number, got {raw!r}", file=sys.stderr)
+        return 2
+    limit = int(raw)
+    tests = config(cfg, "quality", "file_length_tests") or "false"
+    if tests not in ("true", "false"):
+        print(f"quality.file_length_tests must be true or false, got {tests!r}", file=sys.stderr)
+        return 2
+    if limit == 0:
+        print("file length: off (quality.file_length_max: 0)", file=sys.stderr)
+        if write_baseline:
+            return 2
+        print(json.dumps({"root": root, "max": 0, "violations": []}, indent=2))
+        return 0
+    specs = pathspecs(tests == "true", config(cfg, "pr", "size_exclude").split())
+    git = subprocess.run(["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard",
+                          "--", "."] + specs, capture_output=True)
+    if git.returncode:
+        print(f"file length: git ls-files failed in {root}: {git.stderr.decode(errors='replace').strip()}",
+              file=sys.stderr)
+        return 2
+    violations, checked = [], 0
+    for rel in sorted(set(git.stdout.decode("utf-8", "surrogateescape").split("\0")) - {""}):
+        path = os.path.join(root, rel)
+        if os.path.islink(path) or not os.path.isfile(path) or not is_source(path):
+            continue
+        checked += 1
+        with open(path, "rb") as fh:
+            n = len(fh.read().splitlines())
+        if n > limit:
+            violations.append({"rule": "file_length", "file": rel, "lines": n, "max": limit})
+    report = {"root": root, "max": limit, "tests": tests == "true", "files_checked": checked}
+    try:
+        if write_baseline:
+            gate_baseline.write(root, "file-length", violations)
+        base = None if write_baseline else gate_baseline.load(root)
+    except gate_baseline.BaselineError as e:
+        print(f"gate baseline: {e}", file=sys.stderr)
+        return 2
+    if base is not None:
+        report["baseline"] = gate_baseline.split("file-length", violations, base)
+        violations = report["baseline"].pop("new")
+    print(json.dumps({**report, "violations": violations}, indent=2))
+    return 1 if violations and not write_baseline else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
