@@ -1156,6 +1156,13 @@ case "$(uname -s)" in
     cfg82 "fakebk082 -p"; PATH="$TMP/cmdbin:$PATH" "$SR" run --change "$CH" >/dev/null 2>&1; rc=$?
     check "082 AC-2 a backend that is only a .cmd on PATH runs (Windows)" '[ "$rc" = 0 ]' ;;
 esac
+mkrepo "$TMP/r82"
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) bk=bk82.cmd; printf '@echo []\r\n' > $bk ;;
+  *) bk=bk82.sh; printf '#!/bin/sh\necho []\n' > $bk; chmod +x $bk ;;
+esac
+cfg82 "./$bk"; mkdir -p sub && cd sub && "$SR" run --change "$CH" >/dev/null 2>&1; rc=$?; cd ..
+check "082 AC-2 a relative backend path resolves against the repo root, run from a subfolder" '[ "$rc" = 0 ]'
 
 # 082 AC-3: an unusable backend reply is kept, redacted, beside the round record.
 mkrepo "$TMP/k82"
