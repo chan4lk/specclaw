@@ -773,7 +773,7 @@ def fix_proof(cfg, base):
 
     `failed` only when the tests ran here and pass on the pre-fix code: the proof is disproven. Anything
     else short of proven (no command, no test, tests that cannot run or pass here) is `not_proven`, a gap
-    that a run recorded elsewhere (`record_proof`) can close.
+    that a run recorded elsewhere (`review_proof.record_proof`) can close.
     """
     rec = {"base": base, "tests": [], "status": "not_proven"}
 
@@ -820,61 +820,6 @@ def fix_proof(cfg, base):
         return no(f"the changed tests pass on {where}, so none proves the fix", "failed")
     rec.update(status="proven", reason=f"{len(rec['tests'])} test file(s) fail on {where} and pass on HEAD")
     return rec
-
-
-def _proof_file(cdir):
-    return os.path.join(cdir, "review", "proof.jsonl")
-
-
-def recorded_proofs(cdir):
-    """Runs recorded elsewhere (`record_proof`), oldest first; unreadable lines are skipped."""
-    try:
-        lines = open(_proof_file(cdir), encoding="utf-8").read().splitlines()
-    except OSError:
-        return []
-    out = []
-    for ln in lines:
-        try:
-            e = json.loads(ln)
-        except ValueError:
-            continue
-        if isinstance(e, dict):
-            out.append(e)
-    return out
-
-
-def record_proof(cfg, change, failed_on, passed_on, tests, commands):
-    """Record that `tests` failed on `failed_on` and passed on `passed_on`, run elsewhere with `commands`."""
-    cdir = change_dir(cfg, change)
-    pre, fixed = resolve_since(cfg, failed_on, "--failed-on"), resolve_since(cfg, passed_on, "--passed-on")
-    tests, commands = [t.strip() for t in tests if t.strip()], [c.strip() for c in commands if c.strip()]
-    if not tests or not commands:
-        raise ReviewError("--tests and --command must name the test files and the commands that ran")
-    if pre == fixed or subprocess.run(["git", "-C", cfg.root, "merge-base", "--is-ancestor", pre, fixed],
-                                      capture_output=True).returncode != 0:
-        raise ReviewError("--failed-on must be an earlier commit of --passed-on's history (the pre-fix commit, then the fix)")
-    e = {"failed_on": pre, "passed_on": fixed, "tests": sorted(set(tests)), "commands": commands, "ts": int(time.time())}
-    os.makedirs(os.path.dirname(_proof_file(cdir)), exist_ok=True)
-    with open(_proof_file(cdir), "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(e, sort_keys=True) + "\n")
-    return e
-
-
-def with_recorded_proof(cfg, cdir, proof):
-    """A not-proven proof is proven by a run recorded elsewhere of the same tests from the same pre-fix commit
-    (`against`) to a fix with only records after it. A failed proof (the tests ran here and pass on the pre-fix
-    commit) is never overridden, nor is a fix that changed no test."""
-    if proof.get("status") != "not_proven" or not proof.get("tests"):
-        return proof
-    for e in reversed(recorded_proofs(cdir)):
-        fixed = str(e.get("passed_on"))
-        if (e.get("failed_on") == proof["against"] and e.get("commands") and e.get("tests")
-                and set(proof["tests"]) <= set(e["tests"]) and re.fullmatch(r"[0-9a-f]{40,64}", fixed)
-                and _final_pass_drift(cfg, fixed)[0]):
-            return dict(proof, status="proven", here=proof["reason"], recorded=e,
-                        reason=f"recorded run elsewhere: {len(e['tests'])} test file(s) fail on {e['failed_on'][:10]} "
-                               f"and pass on {e['passed_on'][:10]} ({'; '.join(e['commands'])})")
-    return proof
 
 
 GONE = "file renamed or deleted"
@@ -964,7 +909,8 @@ def run_round(cfg, change, since=None, final=False):
     mode = fix_proof_mode(cfg)
     base, carried = _proof_due(prev, since, final) if mode != "off" else (None, [])
     if base:
-        rec["fix_proof"] = dict(with_recorded_proof(cfg, cdir, fix_proof(cfg, base)), mode=mode)
+        import review_proof   # here, not at the top: it reads this module's git helpers
+        rec["fix_proof"] = dict(review_proof.with_recorded_proof(cfg, cdir, fix_proof(cfg, base)), mode=mode)
         carried = _carry(cfg, carried, rec["fix_proof"], mode)
     try:
         if cls["tier"] == "skip":

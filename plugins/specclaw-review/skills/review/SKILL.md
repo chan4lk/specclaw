@@ -38,7 +38,7 @@ Tools: the `specclaw-review` MCP server (`review_run`, `review_verdict`, `memory
      branch nothing runs and the round is `not proven: <reason>`. Set `test_command`, for example
      `test_command: "pytest -q {files}"` or `"bash {files}"`.
      - `failed: <reason>`: the tests ran here and pass on the pre-fix commit, so they prove nothing. Write a
-       test that fails without the fix. Nothing overrides a failed proof.
+       test that fails without the fix. Only a measured run (below) overrides a failed proof.
      - `not proven: <reason>`: the proof could not be made here: no `test_command`, no changed test, or the
        tests fail on HEAD, do not start or time out (a missing database, for example).
      - A `not proven` gap with changed tests can be closed by a run elsewhere. Once the tests fail on the
@@ -48,6 +48,14 @@ Tools: the `specclaw-review` MCP server (`review_run`, `review_verdict`, `memory
        when its pre-fix commit is the round's, its tests include the round's, and only records or docs
        changed after `--passed-on`. A test that skips and exits 0 counts as a pass: make `test_command`
        fail when its service is missing.
+     - A timing fix fails at a rate, so one run on a quiet machine passes on the pre-fix commit. Prove it
+       with a measured run: repeat the tests N times under a stated load on a commit before the fix and on
+       the fix, then add `--runs N --load '<load>' --failures-before K --failures-after 0` (and optionally
+       `--mutation '<what was broken>: <result>'`) to the `proof` line. It closes a `failed` or `not proven`
+       proof when N is at least `review.proof_min_runs` (default 50), the commit before fails at least once,
+       the fix passes every run, `--failed-on` is the pre-fix commit or an ancestor of it (such as the base
+       branch at the fork point), and only records follow `--passed-on`. Otherwise the round says
+       `measured proof rejected: <why>`.
      - The proof is per round. The reviewer decides which findings are fixed: the `--since` re-review
        re-reports a finding or does not.
      - `block`: a failed or not-proven round re-opens every blocker and major the reviewer closed in it
@@ -129,6 +137,7 @@ Settings under `review:` in `.specclaw/config.yaml` that the loop reads beyond m
 |-----|---------|---------|
 | `test_command` | none | Runs the fix's tests; `{files}` expands to them (appended when absent) |
 | `test_paths` | common test globs | Which changed files count as tests for the fix proof |
+| `proof_min_runs` | `50` | Fewest repeat runs a measured fix proof may record |
 | `fix_proof` | `warn` | `block`: an unproven fix keeps findings open. `warn`: report `failed` or `not proven` and let them close. `off`: no proof. Anything else is an error |
 | `learn_threshold` | `3` | `learn` proposes a lesson seen in this many changes |
 | `recall_k` | `3` | Lessons the recall hook hands to plan and build |
