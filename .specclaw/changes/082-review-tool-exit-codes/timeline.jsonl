@@ -1,0 +1,1 @@
+{"kind":"handover","at":"2027-01-01T23:18:02Z","task":"review","next":"fix round-2 final major B1 (relative backend path resolved against cwd, not cfg.root) test-first, --since round, one last --final, WSL full suite, verify, PR, merge; see handover.md"}
