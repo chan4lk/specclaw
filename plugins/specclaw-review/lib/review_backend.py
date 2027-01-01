@@ -33,7 +33,9 @@ def call_backend(cfg, model, system, prompt):
         prompt = system + "\n\n" + prompt
     try:
         # CreateProcess launches a bare name only as a .exe: npx is npx.CMD on Windows (WinError 2).
-        exe = shutil.which(argv[0])
+        # A path resolves against the repo root, where the backend runs; a bare name on PATH.
+        name = argv[0]
+        exe = shutil.which(name if os.path.basename(name) == name else os.path.join(cfg.root, name))
         if not exe:
             raise rc.ReviewError(f"backend command not found on PATH: {argv[0]}", 3)
         # Managed plugins' hooks ignore --settings; SPECCLAW_NESTED tells specclaw's own hooks to stand down.
