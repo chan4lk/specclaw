@@ -91,3 +91,12 @@ stated load at both commits; the gate checks it and accepts it in place of the s
 - A measured record older than an ordinary one that matches: the newest acceptable record wins.
 - A measured record of other tests beside a good one: the good one is accepted (any acceptable record).
 - `failed_on` equal to the pre-fix commit is allowed (check 8 is "or an ancestor").
+
+## Gaps
+
+- **Fix proof cannot run in Windows Git Bash (environmental).** The review's own fix proof runs
+  `run-review-tests.sh` in a clean worktree; in Windows Git Bash the suite times out (round 4:
+  `not proven: the tests timed out at 3754ae01ad`). The proof was run in a WSL Ubuntu LF clone instead
+  (`C:/Users/Public/s081/run.sh`): 3754ae0's test file on 4b4944f's code exit 1 (11 failures), on 3754ae0
+  exit 0 (233 PASS). It was recorded with `specclaw-review proof` (`review/proof.jsonl`), and the round-5
+  final pass accepted it (`proven: recorded run elsewhere`). No timeout was raised and no waiver used.
