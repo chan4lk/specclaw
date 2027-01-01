@@ -1,0 +1,84 @@
+# Spec: Fix proof accepts a measured repeat run for a timing fix
+
+**Change:** 081-fix-proof-measured-timing
+**Created:** 2027-01-01
+**Status:** 🟡 Draft
+
+## Overview
+
+A timing-flaky test fails at a rate, not on every run, so the single-run fix proof cannot show "fails
+before, passes after" for a test-only timing fix: the one run at the pre-fix commit passes on a quiet
+machine and the proof is `failed`, which nothing overrides. A measured proof records N repeat runs under a
+stated load at both commits; the gate checks it and accepts it in place of the single run.
+
+## Step 0: the code today
+
+- `lib/review_core.py` `fix_proof()` (764-822): one run at HEAD, one at `against`; a pass at `against` is
+  `failed`.
+- `with_recorded_proof()` (863-877): returns early unless `not_proven`; a record counts only when
+  `failed_on == proof["against"]` and `_final_pass_drift(passed_on)` holds.
+- `record_proof()` (846-860) and `bin/specclaw-review` `proof` (48-53, 107-110): `--failed-on`,
+  `--passed-on`, `--tests`, `--command`; refuses `failed_on` not an ancestor of `passed_on`.
+- `review_core.py` is 1286 lines, baselined at 1286 in `.specclaw/gate-baseline.json`: it may not grow.
+
+## Requirements
+
+### Functional Requirements
+
+- **FR-1** `specclaw-review proof` takes `--runs N --load TEXT --failures-before K --failures-after M`,
+  all four or none, and `--mutation TEXT` only with them. With them the line in `review/proof.jsonl` also
+  holds `runs`, `load`, `failures_before`, `failures_after` and, if given, `mutation`.
+- **FR-2** A record holding any of `runs`, `load`, `failures_before`, `failures_after` is measured. The
+  gate accepts it, for a `failed` or `not_proven` proof with tests, only when all hold, checked in this
+  order, the first that fails being the reason:
+  1. `runs`, `failures_before`, `failures_after` are whole numbers (JSON integers, not booleans);
+  2. `review.proof_min_runs` (default 50) is a whole number ≥ 1, and `runs` ≥ it;
+  3. 1 ≤ `failures_before` ≤ `runs`;
+  4. `failures_after` is 0;
+  5. `load` is a non-empty string; `commands` and `tests` are non-empty lists;
+  6. `failed_on` and `passed_on` resolve to commits here;
+  7. `tests` covers every test of the proof;
+  8. `failed_on` is the proof's pre-fix commit (`base`) or an ancestor of it;
+  9. `failed_on` is an ancestor of `passed_on` and not the same commit;
+  10. `passed_on` is in HEAD's history and only records follow it (`_final_pass_drift`).
+- **FR-3** Accepted: status `proven`, `recorded` the entry, `here` the reason the proof had here, and a
+  reason naming the load, both counts, both commits, the commands and the mutation when given.
+- **FR-4** Rejected: the proof keeps its status; its reason ends with `; measured proof rejected: <why>`
+  for the newest measured record. The finding stays carried in `block` mode.
+- **FR-5** `proof` refuses (exit 2, nothing written) a measured record that fails checks 1-5 or 9, with the
+  same reason.
+- **FR-6** The single-run proof and the ordinary recorded run behave as before; an ordinary record never
+  overrides `failed`.
+
+### Non-Functional Requirements
+
+- **NFR-1** `review_core.py` does not grow: the recorded-proof code moves to `lib/review_proof.py`.
+- **NFR-2** `specclaw-file-length .` exits 0; production diff ≤ 400 lines (size cap, no waiver).
+- **NFR-3** Python stdlib only; one new config key, `review.proof_min_runs`.
+
+## Acceptance Criteria
+
+- **AC-1** A test-only timing fix whose test passes on the pre-fix commit here (`failed`): a measured record
+  with `failed_on` the merge-base (not the round-1 head), 8/50 failures, 0/50 after, closes the major in
+  the next `--since` round (`proven`, reason names `measured`, `8/50`, `50/50` and the load) and in a final
+  pass right after a failed round; the verdict is then clean. A `not_proven` proof (tests cannot run here)
+  is closed the same way.
+- **AC-2** Fail closed: a hand-written record with runs 49, failures_before 0, failures_after 1, runs
+  `"fifty"`, no load, an unresolvable `failed_on`, tests that miss the proof's, `failed_on` after the
+  pre-fix commit, or a code change after `passed_on` leaves the proof at its status, with
+  `measured proof rejected:` and the specific reason, and the major carried.
+- **AC-3** `review.proof_min_runs: 10` accepts 10 runs; `0` and `abc` reject with a reason naming the key.
+- **AC-4** `proof` refuses runs below the minimum, failures_before 0, failures_after 1, a partial flag set
+  and `--mutation` alone (exit 2, no `proof.jsonl` line); a good measured record is written and its
+  summary printed.
+- **AC-5** The existing fix-proof rows pass unchanged (single run, ordinary recorded run, failed never
+  overridden by an ordinary record).
+- **AC-6** One mutation per AC-1..AC-5 is caught by the suite (`reports/T1.md`).
+- **AC-7** `review_core.py` shorter than 1286 lines and its baseline lowered; `specclaw-file-length .`
+  exit 0; size cap ≤ 400; every plugin and marketplace version bumped.
+
+## Edge Cases
+
+- A measured record older than an ordinary one that matches: the newest acceptable record wins.
+- A measured record of other tests beside a good one: the good one is accepted (any acceptable record).
+- `failed_on` equal to the pre-fix commit is allowed (check 8 is "or an ancestor").
