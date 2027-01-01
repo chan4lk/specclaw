@@ -1,0 +1,6 @@
+# Follow-ups
+
+Deferred by the review loop: minors and pre-existing findings.
+
+- [minor B4] `plugins/specclaw-review/lib/review_backend.py:16` SECRETS is a hand-copied mirror of the fleet tracker's bash `redact` patterns, and only three patterns are covered. The kept reply is written under `.specclaw/` (round records are committed per SKILL step 5), so any gap is persisted to the repo. Short or differently shaped secrets are not matched. Add a test that reads both pattern lists and fails when they differ, or widen the patterns, for example AWS `AKIA[0-9A-Z]{16}` and `ghp_`/`xox` style tokens shorter than 40 characters. (round 1) <!-- fp:b31edd97d8cf class:security -->
+- [minor B12] `plugins/specclaw-review/lib/review_backend.py:59` save_reply writes the reply file directly, so a crash mid-write leaves truncated JSON that the round record's raw_reply then points to. The stdout and stderr are also stored unbounded. Write to a temp file and rename, and cap the stored size. In run_round, `os.path.relpath(..., cfg.root)` also raises ValueError when the change dir and root are on different Windows drives; guard it or fall back to the absolute path. (round 1) <!-- fp:5a71bd427923 class:other -->
