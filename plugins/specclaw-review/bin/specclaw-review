@@ -6,6 +6,7 @@
 #   specclaw-review classify [--since <sha>]           skip | review, and the files
 #   specclaw-review run --change <c> [--since <sha>] [--final]
 #                                                      one round; exit 0 clean, 1 open, 3 not run, 4 escalate
+#                                                      (an unusable backend reply: review/round-<n>-reply.json)
 #   specclaw-review proof --change <c> --failed-on <sha> --passed-on <sha> --tests <f>... --command <cmd> [--command ...]
 #            [--runs N --load <text> --failures-before K --failures-after M [--mutation <text> --mutation-failures N]]
 #                                                      record a fix proof run elsewhere, for a proof that could not
@@ -13,7 +14,8 @@
 #                                                      With --runs..: a measured run (N repeats under a load), which
 #                                                      also proves a timing fix whose single-run proof failed
 #   specclaw-review verdict --change <c> [--pr-line] [--check-head] [--head <sha>]
-#                                                      exit 0 only when clean + final pass at HEAD
+#                                                      exit 0 only when clean + final pass at HEAD;
+#                                                      3 not run (or no rounds), 4 escalate, 1 otherwise
 #                                                      --head: also only when the final pass ran at exactly
 #                                                      <sha> (the clean-loop PR status gate); prints the round file
 #                                                      (--pr-line, --check-head: accepted for CI snippets; same output)
@@ -113,6 +115,8 @@ def main(argv):
                 print(f"  {f['severity']}{tag} [{f.get('rule','')}] {f['file']}:{f['line']} {f.get('message','')}")
             if rec.get("error"):
                 print(f"  NOT RUN: {rec['error']}", file=sys.stderr)
+            if rec.get("raw_reply"):
+                print(f"  backend reply kept: {rec['raw_reply']}", file=sys.stderr)
             return rc.EXIT_BY_STATUS[rec["status"]]
         elif a.cmd == "proof":
             e = rp.record_proof(cfg, a.change, a.failed_on, a.passed_on, a.tests, a.commands,

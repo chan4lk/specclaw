@@ -304,15 +304,16 @@ assert "20 turns" in p and "at most 17 tool calls" in p and a[a.index("--max-tur
 assert "tool calls" not in rc.build_prompt(C({}), "d", {}, [], True, "x")   # no tools: one turn, no budget to state
 PY'
 check "AC-20 the backend runs with SPECCLAW_NESTED=review, so specclaw's managed hooks stand down" 'python3 - "$PLUGIN_DIR/lib" <<"PY"
-import sys, types; sys.path.insert(0, sys.argv[1]); import review_core as rc
+import sys, types; sys.path.insert(0, sys.argv[1]); import review_core as rc, review_backend as rb
 class C(rc.Config):
     def __init__(self): self.review = {}; self.root = "."
 seen = {}
 def run(argv, **kw):
     seen.update(kw.get("env") or {})
     return types.SimpleNamespace(returncode=0, stdout="[]", stderr="")
-rc.subprocess.run = run
-assert rc.call_backend(C(), "haiku", "sys", "p") == "[]" and seen.get("SPECCLAW_NESTED") == "review" and "PATH" in seen
+rb.subprocess.run = run
+rb.shutil.which = lambda c: c   # the stub runs nothing: claude need not be installed
+assert rb.call_backend(C(), "haiku", "sys", "p") == [] and seen.get("SPECCLAW_NESTED") == "review" and "PATH" in seen
 PY'
 check "AC-21 governance file is in the rulebook, read live" '"$SR" rules 2>/dev/null | grep -q "G1 first law" && printf "# Governance\n- G2 edited law\n" > GOV-law.md && "$SR" rules 2>/dev/null | grep -q "G2 edited law"'
 check "AC-22 README hunk is in the reviewed diff; a README finding is capped at minor" 'grep -q "helper_fn adds one" "$TMP/calls/call-1.txt" && [ "$(field "$last" "[f[\"severity\"] for f in d[\"findings\"] if f[\"file\"]==\"README.md\"][0]")" = minor ]'
@@ -869,7 +870,7 @@ check "064 AC-7 templates are valid YAML (when PyYAML is installed)" 'python3 -c
 cat > "$TMP/dec.py" <<'PY'
 import os, subprocess, sys
 sys.path.insert(0, os.path.join(sys.argv[1], "lib"))
-import review_core as rc
+import review_core as rc, review_backend as rb
 d = os.path.join(sys.argv[2], "café")
 os.makedirs(d)
 subprocess.run(["git", "-C", d, "init", "-q"], check=True)
@@ -886,7 +887,11 @@ class Cfg:  # stands in for the loaded config: just what call_backend and _run_t
         return {"backend": 'python3 -c "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read() + bytes([143]))"'}.get(k, default)
     def num(self, k, default):
         return default
-out = rc.call_backend(Cfg(), "m", "sys", "café 日本")  # U+65E5 is not in cp1252: encoding it raised
+try:  # the echo is no JSON array, so the reply comes back on the error
+    rb.call_backend(Cfg(), "m", "sys", "café 日本")  # U+65E5 is not in cp1252: encoding it raised
+    raise AssertionError("an echo parsed as findings")
+except rc.ReviewError as e:
+    out = e.raw["stdout"]
 assert "日本" in out and out.endswith("�"), out
 with open(os.path.join(d, "t.py"), "w") as fh:
     fh.write("import sys; sys.stdout.buffer.write(bytes([143]))\n")

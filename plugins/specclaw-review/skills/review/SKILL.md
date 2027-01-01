@@ -17,7 +17,9 @@ Tools: the `specclaw-review` MCP server (`review_run`, `review_verdict`, `memory
 1. **Round 1, the whole change:** `specclaw-review run --change <change>`.
    - **Exit 0:** clean. Go to step 4.
    - **Exit 1:** blocker/major findings are open. Go to step 2.
-   - **Exit 3:** the review **did not run**. Report the error and stop. Never treat it as clean.
+   - **Exit 3:** the review **did not run**. Report the error and stop. Never treat it as clean. When the
+     backend replied but the reply was unusable, it is kept (redacted) in `review/round-<n>-reply.json`;
+     the run prints the path.
    - **Exit 4:** **escalate.** The same finding survived two fixes. Stop patching and do step 3.
 2. **Fix by class, not by case.** For each blocker or major:
    - Find every variant: other spellings and locales, every caller, every second copy of the logic.
@@ -96,7 +98,8 @@ PR once it exists. Branch policy can require it. They post only when
 `specclaw-review verdict --change <change> --head <pr-head-sha>` exits 0: the verdict is clean **and** the
 final pass ran at that SHA, or the net change from the final pass to that SHA touches only `.specclaw/` paths. So the round
 records (step 5) and the PR bookkeeping commit keep the status. A commit that touches any other path, docs
-included, gets no status. The `ci/` templates post the same status from the pipeline. Nothing here approves
+included, gets no status. The `ci/` templates post the same status from the pipeline. Other `verdict` codes follow `run`'s: 3 not run (or no rounds), 4 escalated, 1 any other
+state that is not clean. Nothing here approves
 or merges a PR.
 
 ## Fast track and the release gate
