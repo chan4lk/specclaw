@@ -11,16 +11,14 @@ Round 2 `--final` (e319d5d): OPEN 0/1/2. Major B1 review_backend.py:36: `shutil.
 (e.g. `./tools/bk`) resolves against the process cwd, but the backend runs with cwd=cfg.root; before 082 a relative path was
 resolved against cfg.root (POSIX subprocess cwd=). Regression when run from a subdirectory.
 
-Next:
-1. Test first (red on 2eca13f code): in a mkrepo repo, an executable `bk82.sh` at the repo root printing `[]`, backend
-   `./bk82.sh`, run `"$SR" run --change "$CH"` from a subdirectory (mkdir sub; cd sub) -> expect exit 0.
-2. Fix in call_backend: `name = argv[0]; exe = shutil.which(name if os.path.basename(name) == name else os.path.join(cfg.root, name))`
-   (absolute paths pass through os.path.join unchanged). Keep the not-found message.
-3. Mutation for the new row (revert to `shutil.which(argv[0])`), WSL: C:/Users/Public/s082/mut.sh (add id to mut.py).
-4. `--since e319d5d` round, then the ONE remaining `--final` (brief: at most one more --final after a final's major).
+B1 done: failing-first row 40edaea (Git Bash red: B1 row only FAIL), fix be34ab5 (path-like name joined to cfg.root,
+bare name on PATH), green 7/7 Git Bash, mutation M4-B1 caught (Git Bash, exit 1). Size 157/400, file-length exit 0.
+WSL red for B1 not recorded: WSL timed out (WSAETIMEDOUT) under laptop load; coordinator paused WSL work (079 priority).
+
+Next (hold until the coordinator clears load/WSL):
+4. `--since e319d5d` round, then the ONE remaining `--final` (a new major there: stop and report, no merge).
    Minors B4/B12 (round 2) are in follow-ups.md.
 5. WSL full suite once (C:/Users/Public/s082/run.sh <sha> plugins/specclaw-review/tests/run-review-tests.sh; clone ~/s082
    exists), spec.md Gaps entry for the WSL run (as 081), verify-report.md, tasks.md checkboxes, verdict exit 0.
-6. If origin/main moved (079), merge it; push to fork `janithahn`; `gh pr create --repo chan4lk/specclaw --base main
-   --head janithahn:fix/review-tool-exit-codes`; CI green; `gh pr merge --merge`.
-Scripts: C:\Users\Public\s082\{only082,run,mut}.sh, mut.py, repro1.sh.
+6. If origin/main moved (079), merge it; push to fork `janithahn`; PR as #157; CI green; `gh pr merge --merge`.
+Scripts: C:\Users\Public\s082\{only082,run,mut,red-b1}.sh, mut.py (M4-B1 added; MUTS env picks ids), repro1.sh.
