@@ -1,11 +1,12 @@
 {
   "change": "081-fix-proof-measured-timing",
-  "phase": "build",
+  "phase": "archived",
   "branch": "feat/fix-proof-measured-timing",
   "phases": {
     "proposal": {"status":"approved","at":"2027-01-01T14:48:47Z"},
     "spec": {"status":"done","at":"2027-01-01T14:48:47Z"},
     "design": {"status":"done","at":"2027-01-01T14:48:47Z"},
-    "tasks": {"status":"done","at":"2027-01-01T14:48:47Z"}
+    "tasks": {"status":"done","at":"2027-01-01T14:48:47Z"},
+    "archived": {"status":"done","at":"2027-01-01T22:56:16Z"}
   }
 }
