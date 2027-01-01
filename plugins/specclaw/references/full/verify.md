@@ -72,7 +72,15 @@ With none of the keys present, the payload is unchanged from before the e2e tier
 specclaw-verify size .specclaw <change>
 ```
 
-Counts production lines added and deleted against the merge-base with the base branch, leaving out tests (`test/`, `tests/`, `spec/`, `specs/`, `__tests__/`, `testdata/` and the usual test file names, ignoring case; CamelCase names such as `FooTest.java`, `FooSpec.scala` and `src/integrationTest/` match case-sensitively, so `latest.ts` still counts), `.specclaw/`, lockfiles, generated files and the `pr.size_exclude` globs. Exit 1 means it is over `pr.size_cap` (default 400, `0` = off) and the proposal has no `Size waiver: <reason>` line: the verdict is FAIL. Exit 2 means it could not count (no base branch, no merge-base with it, a malformed `pr.size_cap`, or git failed; the line says which); that is also a FAIL until it can, never a pass. The exact exclusion list is `SIZE_EXCLUDE` and `SIZE_EXCLUDE_CASED` in `bin/specclaw-verify`; that default is fixed, and a project extends it for its own test layout (`conftest.py`, `e2e/`, ...) with `pr.size_exclude`. Over half the cap it suggests a split. Put its one line in the verify report.
+Counts production lines added and deleted against the merge-base with the base branch, leaving out tests (`test/`, `tests/`, `spec/`, `specs/`, `__tests__/`, `testdata/` and the usual test file names, ignoring case; CamelCase names such as `FooTest.java`, `FooSpec.scala` and `src/integrationTest/` match case-sensitively, so `latest.ts` still counts), `.specclaw/`, lockfiles, generated files and the `pr.size_exclude` globs. Exit 1 means it is over `pr.size_cap` (default 400, `0` = off) and the proposal has no `Size waiver: <reason>` line: the verdict is FAIL. Exit 2 means it could not count (no base branch, no merge-base with it, a malformed `pr.size_cap`, or git failed; the line says which); that is also a FAIL until it can, never a pass. The exact exclusion list is the `test` and `other` groups of `lib/non-production-paths.txt`; that default is fixed, and a project extends it for its own test layout (`conftest.py`, `e2e/`, ...) with `pr.size_exclude`. Over half the cap it suggests a split. Put its one line in the verify report.
+
+### File length
+
+```bash
+specclaw-file-length .
+```
+
+Fails on a production source file longer than `quality.file_length_max` (default 500, `0` = off, which it says on stderr). Source means a code extension, or no extension and a `#!` first line; markdown, docs and data are not checked. Production leaves out the size cap's paths, `pr.size_exclude` and vendored or generated code (the `length` group of `lib/non-production-paths.txt`); `quality.file_length_tests: true` checks tests too. Exit 1: name each `violations` entry with its `lines`; the verdict is FAIL. A file in `.specclaw/gate-baseline.json` passes while it is no longer than its recorded `lines` (`baseline.baselined`); longer, it fails with `baseline_lines`. An entry in `baseline.stale` passes. Exit 2 (a bad config value, no git work tree, an untrusted baseline) is a FAIL. Files already over the limit when a project adopts it are recorded once with `specclaw-file-length . --write-baseline`, committed and reviewed in the diff; never re-run it to let a file grow.
 
 ## Step 2 — Build verify context
 
