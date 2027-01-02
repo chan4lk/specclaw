@@ -1,0 +1,95 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 1,
+  "minor": 2
+ },
+ "escalated": [],
+ "files": [
+  ".claude-plugin/marketplace.json",
+  ".github/workflows/ci.yml",
+  "plugins/specclaw-bf/.claude-plugin/plugin.json",
+  "plugins/specclaw-bf/.codex-plugin/plugin.json",
+  "plugins/specclaw-dash/.claude-plugin/plugin.json",
+  "plugins/specclaw-dash/.codex-plugin/plugin.json",
+  "plugins/specclaw-extras/.claude-plugin/plugin.json",
+  "plugins/specclaw-extras/.codex-plugin/plugin.json",
+  "plugins/specclaw-fleet/.claude-plugin/plugin.json",
+  "plugins/specclaw-fleet/.codex-plugin/plugin.json",
+  "plugins/specclaw-review/.claude-plugin/plugin.json",
+  "plugins/specclaw-review/.codex-plugin/plugin.json",
+  "plugins/specclaw-review/lib/review_core.py",
+  "plugins/specclaw-review/lib/review_drift.py",
+  "plugins/specclaw-review/skills/review/SKILL.md",
+  "plugins/specclaw-review/tests/run-drift-tests.sh",
+  "plugins/specclaw-sync/.claude-plugin/plugin.json",
+  "plugins/specclaw-sync/.codex-plugin/plugin.json",
+  "plugins/specclaw/.claude-plugin/plugin.json",
+  "plugins/specclaw/.codex-plugin/plugin.json"
+ ],
+ "final": false,
+ "findings": [
+  {
+   "class": "other",
+   "file": "plugins/specclaw-review/lib/review_drift.py",
+   "fp": "28246d6a05ce",
+   "in_delta": true,
+   "line": 77,
+   "message": "`_own_diff` compares raw blob ids (old, new) per path, so it does not actually test 'the branch's own diff is unchanged'. After any merge of the base, the merge-base moves, so the old blob of every file the base also touched changes, and the merged new blob changes too. A clean, conflict-free merge of a file that both sides edited in different hunks is therefore reported as drift, although the branch's own change is the same. The same happens for a manifest the branch changed beyond its version line, because the raw blob ids (version line included) are stored. Compare the patch content per path instead (for example a normalised `git diff` body or `git patch-id`), or apply `_unversioned` to every manifest entry. Add a table-driven test row for 'base and branch both edit a.py in different hunks, clean merge'.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B1",
+   "scenario": "feat edits the top of a.py. main edits the bottom of a.py. `git merge main` resolves cleanly. `_own_diff(fsha)` holds a.py with old=blob(fork) and new=blob(fsha). `_own_diff(merge)` holds a.py with old=blob(main tip) and new=blob(merged). The dicts differ, so verdict returns 'the branch's own diff changed' and exits 1, even though SKILL.md says a base merge that leaves the change's own diff as it was keeps the verdict. No test covers this variant.",
+   "severity": "major",
+   "unclassified": false
+  },
+  {
+   "class": "other",
+   "file": "plugins/specclaw-review/lib/review_drift.py",
+   "fp": "f79870fa7338",
+   "in_delta": true,
+   "line": 38,
+   "message": "`_ancestor` is a second copy of `review_proof._ancestor` (`git merge-base --is-ancestor`). Reuse one helper, for example `rc`'s or a shared one, so the two cannot diverge. Separately, `review_proof` calls `rc._final_pass_drift` at two sites and now picks up the base-merge exemption, but no test covers that path.",
+   "original_severity": "minor",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B4",
+   "scenario": "Someone fixes the error handling of `_ancestor` in one file, for example treating git exit 128 as an error. The other copy keeps treating it as 'not an ancestor', so the verdict path and the proof path disagree.",
+   "severity": "minor",
+   "unclassified": false
+  },
+  {
+   "class": "other",
+   "file": "plugins/specclaw-review/lib/review_drift.py",
+   "fp": "f8343bdced06",
+   "in_delta": true,
+   "line": 63,
+   "message": "The `_own_diff` docstring says the values are '(modes, blob ids or manifest text)', but the code stores `(old_mode, new_mode, old, new)`, and for unequal manifests the values are blob ids, not text. Fix the docstring so it matches the code, or change the code as in the major finding above.",
+   "original_severity": "minor",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B10",
+   "scenario": "A maintainer reads the docstring, assumes manifest entries hold version-stripped text, and relies on that. In fact a manifest with a non-version change keeps its raw blob ids, so a version bump inside a merge is flagged as drift.",
+   "severity": "minor",
+   "unclassified": false
+  }
+ ],
+ "head": "1b64612203d60aa76809c3e9c4ef6f7c0161b17a",
+ "impact": [
+  "plugins/specclaw-review/lib/review_proof.py"
+ ],
+ "model": "sonnet",
+ "passes": [
+  "review"
+ ],
+ "prompt_chars": 39291,
+ "round": 1,
+ "since": null,
+ "status": "open",
+ "system_chars": 12428,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798860534,
+ "ts_start": 1798860447
+}

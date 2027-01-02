@@ -55,7 +55,12 @@ def _not_base_merge(cfg, fsha, to, allowed):
 
 
 def _own_diff(cfg, tip, base, allowed):
-    """The branch's diff from its one merge-base with `base` to `tip`: {path: (modes, blob ids or manifest text)}."""
+    """The branch's diff from its one merge-base with `base` to `tip`: {path: (old mode, new mode, old, new)}, where
+    old and new are blob ids, or for a plugin manifest its text without version lines.
+
+    Blob ids, not patch ids, on purpose: the diff must stay byte-identical. A base edit to a file the branch also
+    changes moves the pre-image, so it is drift even when it merges cleanly: the final pass never saw that file.
+    """
     bases = rc.git(cfg.root, "merge-base", "--all", tip, base).split()
     if len(bases) != 1:
         raise rc.ReviewError(f"{tip[:10]} has {len(bases)} merge-bases with {base}")

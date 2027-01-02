@@ -23,11 +23,14 @@
 ## Acceptance Criteria
 
 - **AC-1** Pure base merge after the final pass: `verdict` exit 0.
-- **AC-2** Base merge whose conflict resolution edits a branch file: `verdict` exit 1.
+- **AC-2** Base merge whose conflict resolution edits a branch file, a hand edit inside a base merge, and a
+  clean base merge that edits another hunk of a branch file (its pre-image blob moves; byte-identical rule,
+  review round 1 B1 declined): `verdict` exit 1.
 - **AC-3** Merge of a non-base branch after the final pass: exit 1.
 - **AC-4** A normal code commit after the final pass: exit 1 (as today).
 - **AC-5** Base merge that also bumps only the version lines of the plugin manifests and marketplace.json:
-  exit 0; a base merge that changes a manifest's non-version line: exit 1.
+  exit 0; a base merge that changes a manifest's non-version line: exit 1; a branch that changed a manifest
+  beyond its version before the final, then a base merge re-bumping only the version: exit 0.
 - **AC-6** A git failure inside the check: drift (`_final_pass_drift` returns not-ok with the reason), no
   exception.
 - **AC-7** Each AC-1..AC-6 row fails on origin/main's code (red log) or holds there already (AC-2/3/4/6,

@@ -23,20 +23,21 @@ manifest() {  # <file> <version> [description]: a plugin manifest with one versi
 }
 bump() { manifest .claude-plugin/marketplace.json "$@"; manifest plugins/p/.claude-plugin/plugin.json "$@"; }
 
-# main: a.py (the branch edits it), m.py (only main edits it), manifests at 0.1.0.
-# feat: edits a.py and bumps to 0.2.0, then a clean final pass, records committed. Leaves cwd in the repo.
+# main: a.py (the branch edits its line 2), m.py (only main edits it), manifests at 0.1.0.
+# feat: edits a.py and bumps to 0.2.0 (description $2, default d), then a clean final pass, records committed.
+# Leaves cwd in the repo.
 mkrepo() {
   local d="$TMP/$1"
   mkdir -p "$d/.specclaw/changes/$CH" && cd "$d" || exit 1
   git init -q -b main && git config core.autocrlf false
-  printf 'def f(a):\n    return a\n' > a.py
+  printf 'def f(a):\n    return a\n\n\n# end\n' > a.py
   printf 'x = 1\n' > m.py
   bump 0.1.0
   printf 'presets: []\ngit:\n  base_branch: main\nreview:\n  backend: "cat %s.out.json"\n' "$d" > .specclaw/config.yaml
   echo '[]' > "$d.out.json"
   git add -A && git commit -qm init && git checkout -qb feat
-  printf 'def f(a):\n    return a + 1\n' > a.py
-  bump 0.2.0
+  sed -i 's/return a$/return a + 1/' a.py
+  bump 0.2.0 "${2:-d}"
   git commit -qam change
   "$SR" run --change "$CH" --final >/dev/null || ko "$1: final pass did not run clean"
   git add -A && git commit -qm records
@@ -66,6 +67,12 @@ mkrepo handedit
 on_main 'printf "x = 2\n" > m.py' m
 git merge -q --no-commit main && printf 'y = 0\n' > hand.py && git add -A && git commit -q --no-edit
 check "084 AC-2 a hand edit inside a base merge: verdict exit 1" '[ "$(verdict)" = 1 ]'
+
+# AC-2: a base edit to another hunk of a branch file merges cleanly but moves the pre-image: drift (byte-identical rule).
+mkrepo hunk
+on_main 'sed -i "s/# end/# the end/" a.py' a-tail
+git merge -q --no-edit main
+check "084 AC-2 a clean base merge that edits another hunk of a branch file: verdict exit 1" '[ "$(verdict)" = 1 ] && grep -q "return a + 1" a.py && grep -q "# the end" a.py'
 
 # AC-3: a merge whose second parent is not on the base branch is drift, even when it only adds records.
 mkrepo nonbase
@@ -97,6 +104,11 @@ on_main 'bump 0.1.1' version
 git merge -q --no-edit main >/dev/null 2>&1
 bump 0.2.1 changed && git add -A && git commit -q --no-edit
 check "084 AC-5 a base merge that also changes a manifest description: verdict exit 1" '[ "$(verdict)" = 1 ]'
+mkrepo ownmanifest changed
+on_main 'bump 0.1.1' version
+git merge -q --no-edit main >/dev/null 2>&1
+bump 0.2.1 changed && git add -A && git commit -q --no-edit
+check "084 AC-5 the branch changed a manifest beyond its version; a base merge re-bumps only the version: verdict exit 0" '[ "$(verdict)" = 0 ]'
 
 # AC-6: a git failure during the check is drift, never an exemption and never a crash.
 mkrepo gitfail
