@@ -216,6 +216,8 @@ jobs:
           PY
       # A plugins/ change must bump the synced version above the merge-base's (change 085).
       - name: Check version above the base branch
+        env:
+          BASE_REF: ${{ github.base_ref }}   # the PR's target; empty on push builds (base_merge_base then)
         run: |
           bash plugins/specclaw/tests/run-version-above-base-tests.sh
           bash plugins/specclaw/tests/version-above-base.sh

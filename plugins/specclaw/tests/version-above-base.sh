@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # version-above-base.sh (change 085): when anything under plugins/ differs between HEAD and its merge-base
-# with the base branch (lib/base-ref.sh base_merge_base: git.base_branch, else origin/HEAD, else main), the
+# with the base branch (origin/$BASE_REF when BASE_REF is set, as CI sets it to the PR's target; else
+# lib/base-ref.sh base_merge_base: git.base_branch, else origin/HEAD, else main), the
 # synced plugin version at HEAD must be strictly above the merge-base's. Nothing under plugins/ changed
 # passes: main's own push build after a merge, where the merge-base is HEAD. CI runs it next to the
 # version-sync step, which keeps every manifest equal to this one.
@@ -10,7 +11,17 @@ set -uo pipefail
 root="$(git rev-parse --show-toplevel)" || exit 2
 # shellcheck source=../lib/base-ref.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/base-ref.sh"
-read -r mb ref <<<"$(base_merge_base "$root")"
+if [ -n "${BASE_REF:-}" ]; then
+  # CI passes the PR's target branch; a target that is not fetched is never replaced by another base.
+  ref="origin/$(printf '%s\n' "$BASE_REF" | base_branch_name)"
+  if ! git -C "$root" rev-parse --verify --quiet "${ref}^{commit}" >/dev/null; then
+    echo "::error::version check: not checked, base ref ${ref} not found (BASE_REF=${BASE_REF}); fetch it (fetch-depth: 0)"
+    exit 2
+  fi
+  mb="$(git -C "$root" merge-base "$ref" HEAD 2>/dev/null)" || mb=-
+else
+  read -r mb ref <<<"$(base_merge_base "$root")"
+fi
 if [ -z "${mb:-}" ] || [ "$mb" = - ]; then
   echo "::error::version check: not checked, no merge-base with the base branch (${ref:-no base ref}); fetch it (fetch-depth: 0)"
   exit 2
