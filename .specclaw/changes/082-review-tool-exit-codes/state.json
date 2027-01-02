@@ -1,0 +1,11 @@
+{
+  "change": "082-review-tool-exit-codes",
+  "phase": "build",
+  "branch": "fix/review-tool-exit-codes",
+  "phases": {
+    "proposal": {"status":"approved","at":"2027-01-01T22:24:26Z"},
+    "spec": {"status":"done","at":"2027-01-01T22:24:26Z"},
+    "design": {"status":"done","at":"2027-01-01T22:24:26Z"},
+    "tasks": {"status":"done","at":"2027-01-01T22:24:26Z"}
+  }
+}

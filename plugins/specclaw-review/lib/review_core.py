@@ -45,9 +45,9 @@ DEFAULT_TEST_PATHS = ["**/test_*.py", "**/*_test.py", "**/*_test.go", "**/*.test
 
 
 class ReviewError(Exception):
-    def __init__(self, msg, code=2):
+    def __init__(self, msg, code=2, raw=None):
         super().__init__(msg)
-        self.code = code
+        self.code, self.raw = code, raw   # raw: a backend reply that could not be used (review_backend)
 
 
 # ─── config ──────────────────────────────────────────────────────────────────
@@ -554,28 +554,6 @@ def backend_argv(cfg, model, system_file):
     return argv, False
 
 
-def call_backend(cfg, model, system, prompt):
-    import tempfile
-    with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as fh:
-        fh.write(system)
-        sysfile = fh.name
-    argv, inline = backend_argv(cfg, model, sysfile)
-    if inline:
-        prompt = system + "\n\n" + prompt
-    try:
-        # Managed plugins' hooks ignore --settings; SPECCLAW_NESTED tells specclaw's own hooks to stand down.
-        r = subprocess.run(argv, input=prompt, capture_output=True, text=True, cwd=cfg.root,
-                           env={**os.environ, "SPECCLAW_NESTED": "review"},
-                           encoding="utf-8", errors="replace", timeout=cfg.num("timeout_seconds", 900))
-    except (OSError, subprocess.TimeoutExpired) as e:
-        raise ReviewError(f"backend did not run: {e}", 3)
-    finally:
-        os.unlink(sysfile)
-    if r.returncode != 0:
-        raise ReviewError(f"backend exited {r.returncode}: {(r.stderr or r.stdout).strip()[-400:]}", 3)
-    return r.stdout
-
-
 def parse_findings(text):
     text = text.strip()
     dec = json.JSONDecoder()
@@ -702,9 +680,10 @@ def _run_passes(cfg, cls, rec, diff, model, prev, final):
     rec.update(passes=passes, tools=str(cfg.get("tools", "") or ""), system_chars=len(system),
                impact=sorted(impact))
     raw = []
+    import review_backend   # here, not at the top: it reads this module's config and parser
     for name in passes:
         prompt = build_prompt(cfg, diff, impact, prior, final, PASS_PROMPTS[name])
-        for f in parse_findings(call_backend(cfg, model, system, prompt)):
+        for f in review_backend.call_backend(cfg, model, system, prompt):
             f["pass"] = name
             raw.append(f)
     rec["prompt_chars"] = len(system) + len(prompt)
@@ -930,6 +909,9 @@ def run_round(cfg, change, since=None, final=False):
             raise
         rec["status"] = "not_run"
         rec["error"] = str(e)
+        if e.raw:
+            import review_backend
+            rec["raw_reply"] = os.path.relpath(review_backend.save_reply(cdir, n, e.raw), cfg.root)
     rec["counts"] = counts(rec["findings"])
     rec["ts_end"] = int(time.time())
     os.makedirs(os.path.join(cdir, "review"), exist_ok=True)
@@ -967,7 +949,7 @@ def verdict(cfg, change):
     now = head(cfg.root)
     rm, fm = cfg.model("round"), cfg.model("final")
     if not rs:
-        return 1, f"Review: NOT_RUN — 0 rounds, final pass missing, models {rm}/{fm}"
+        return 3, f"Review: NOT_RUN — 0 rounds, final pass missing, models {rm}/{fm}"
     last = rs[-1]
     finals = [r for r in rs if r.get("final") and r.get("status") in ("clean", "skipped")]
     fsha = finals[-1]["head"] if finals else None
@@ -986,7 +968,7 @@ def verdict(cfg, change):
     note = proof_note(proofs[-1]) if proofs else ""
     if note:
         line += f"; fix proof {note}"
-    return (0 if ok else 1), line
+    return (0 if ok else EXIT_BY_STATUS[last["status"]] or 1), line   # run's codes: 3 not run, 4 escalate
 
 
 def verdict_at(cfg, change, sha):

@@ -304,15 +304,16 @@ assert "20 turns" in p and "at most 17 tool calls" in p and a[a.index("--max-tur
 assert "tool calls" not in rc.build_prompt(C({}), "d", {}, [], True, "x")   # no tools: one turn, no budget to state
 PY'
 check "AC-20 the backend runs with SPECCLAW_NESTED=review, so specclaw's managed hooks stand down" 'python3 - "$PLUGIN_DIR/lib" <<"PY"
-import sys, types; sys.path.insert(0, sys.argv[1]); import review_core as rc
+import sys, types; sys.path.insert(0, sys.argv[1]); import review_core as rc, review_backend as rb
 class C(rc.Config):
     def __init__(self): self.review = {}; self.root = "."
 seen = {}
 def run(argv, **kw):
     seen.update(kw.get("env") or {})
     return types.SimpleNamespace(returncode=0, stdout="[]", stderr="")
-rc.subprocess.run = run
-assert rc.call_backend(C(), "haiku", "sys", "p") == "[]" and seen.get("SPECCLAW_NESTED") == "review" and "PATH" in seen
+rb.subprocess.run = run
+rb.shutil.which = lambda c: c   # the stub runs nothing: claude need not be installed
+assert rb.call_backend(C(), "haiku", "sys", "p") == [] and seen.get("SPECCLAW_NESTED") == "review" and "PATH" in seen
 PY'
 check "AC-21 governance file is in the rulebook, read live" '"$SR" rules 2>/dev/null | grep -q "G1 first law" && printf "# Governance\n- G2 edited law\n" > GOV-law.md && "$SR" rules 2>/dev/null | grep -q "G2 edited law"'
 check "AC-22 README hunk is in the reviewed diff; a README finding is capped at minor" 'grep -q "helper_fn adds one" "$TMP/calls/call-1.txt" && [ "$(field "$last" "[f[\"severity\"] for f in d[\"findings\"] if f[\"file\"]==\"README.md\"][0]")" = minor ]'
@@ -869,7 +870,7 @@ check "064 AC-7 templates are valid YAML (when PyYAML is installed)" 'python3 -c
 cat > "$TMP/dec.py" <<'PY'
 import os, subprocess, sys
 sys.path.insert(0, os.path.join(sys.argv[1], "lib"))
-import review_core as rc
+import review_core as rc, review_backend as rb
 d = os.path.join(sys.argv[2], "café")
 os.makedirs(d)
 subprocess.run(["git", "-C", d, "init", "-q"], check=True)
@@ -886,7 +887,11 @@ class Cfg:  # stands in for the loaded config: just what call_backend and _run_t
         return {"backend": 'python3 -c "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read() + bytes([143]))"'}.get(k, default)
     def num(self, k, default):
         return default
-out = rc.call_backend(Cfg(), "m", "sys", "café 日本")  # U+65E5 is not in cp1252: encoding it raised
+try:  # the echo is no JSON array, so the reply comes back on the error
+    rb.call_backend(Cfg(), "m", "sys", "café 日本")  # U+65E5 is not in cp1252: encoding it raised
+    raise AssertionError("an echo parsed as findings")
+except rc.ReviewError as e:
+    out = e.raw["stdout"]
 assert "日本" in out and out.endswith("�"), out
 with open(os.path.join(d, "t.py"), "w") as fh:
     fh.write("import sys; sys.stdout.buffer.write(bytes([143]))\n")
@@ -1119,6 +1124,70 @@ check "074 AC-11 compact and learn naming a missing or misspelt change are refus
 git checkout -qb a main && "$SR" learn --reject "$fp1" --change 004-d >/dev/null && git add -A && git commit -qm a
 git checkout -qb b main && "$SR" learn --apply "$fp2" --change 005-e >/dev/null && git add -A && git commit -qm b
 check "074 AC-10 learn on two branches for two changes touches only each change's file and merges cleanly" '[ "$(git diff --name-only main a)" = .specclaw/review-memory/004-d.jsonl ] && [ "$(git diff --name-only main b -- "*.jsonl")" = .specclaw/review-memory/005-e.jsonl ] && git checkout -q a && git merge -q --no-edit b >/dev/null 2>&1 && "$SR" learn | grep -q "no recurring lessons" && [ -z "$(git status --porcelain)" ]'
+# 082 AC-1: verdict exits as run does: 3 not run (or no rounds), 4 escalated, 1 open.
+cfg82() { printf 'presets: []\ngit:\n  base_branch: main\nreview:\n  backend: "%s"\n' "$1" > .specclaw/config.yaml; }
+mkrepo "$TMP/v82"
+"$SR" verdict --change "$CH" >/dev/null; v0=$?
+out_json "$MAJOR"; "$SR" run --change "$CH" >/dev/null; "$SR" verdict --change "$CH" >/dev/null; v1=$?
+"$SR" run --change "$CH" >/dev/null; "$SR" run --change "$CH" >/dev/null; rr=$?; "$SR" verdict --change "$CH" >/dev/null; v4=$?
+cfg82 false; "$SR" run --change "$CH" >/dev/null 2>&1; "$SR" verdict --change "$CH" >/dev/null; v3=$?
+"$SR" verdict --change "$CH" --head "$(git rev-parse HEAD)" >/dev/null; vh=$?
+check "082 AC-1 verdict exits 3 with no rounds, 1 open, 4 escalated, 3 not run, 3 not run with --head" '[ "$rr" = 4 ] && [ "$v0 $v1 $v4 $v3 $vh" = "3 1 4 3 3" ]'
+
+# 082 AC-2: the backend command is resolved on PATH before it is spawned (Windows: npx is npx.CMD).
+mkrepo "$TMP/w82"
+cfg82 "no-such-backend-082 -p"; err="$("$SR" run --change "$CH" 2>&1)"; rc=$?
+check "082 AC-2 a backend command not on PATH exits 3 and names it" '[ "$rc" = 3 ] && grep -q "backend command not found on PATH: no-such-backend-082" <<<"$err"'
+check "082 AC-2 call_backend spawns the path shutil.which resolves, with no shell" 'python3 - "$PLUGIN_DIR/lib" <<"PY"
+import sys, types; sys.path.insert(0, sys.argv[1]); import review_core as rc, review_backend as rb
+class C(rc.Config):
+    def __init__(self): self.review = {"backend": "npx -y x"}; self.root = "."
+seen = []
+rb.shutil.which = lambda c: "/resolved/" + c + ".CMD"
+def run(argv, **kw):
+    seen.append((argv, kw.get("shell")))
+    return types.SimpleNamespace(returncode=0, stdout="[]", stderr="")
+rb.subprocess.run = run
+assert rb.call_backend(C(), "m", "s", "p") == [] and seen == [(["/resolved/npx.CMD", "-y", "x"], None)], seen
+PY'
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*)
+    mkdir -p "$TMP/cmdbin" && printf '@echo []\r\n' > "$TMP/cmdbin/fakebk082.cmd"
+    cfg82 "fakebk082 -p"; PATH="$TMP/cmdbin:$PATH" "$SR" run --change "$CH" >/dev/null 2>&1; rc=$?
+    check "082 AC-2 a backend that is only a .cmd on PATH runs (Windows)" '[ "$rc" = 0 ]' ;;
+esac
+mkrepo "$TMP/r82"
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) bk=bk82.cmd; printf '@echo []\r\n' > $bk ;;
+  *) bk=bk82.sh; printf '#!/bin/sh\necho []\n' > $bk; chmod +x $bk ;;
+esac
+cfg82 "./$bk"; mkdir -p sub && cd sub && "$SR" run --change "$CH" >/dev/null 2>&1; rc=$?; cd ..
+check "082 AC-2 a relative backend path resolves against the repo root, run from a subfolder" '[ "$rc" = 0 ]'
+
+# 082 AC-3: an unusable backend reply is kept, redacted, beside the round record.
+mkrepo "$TMP/k82"
+TOK82="sk-ant-api03-$(printf 'Q%.0s' $(seq 1 30))"
+reply_ok() {  # <round file> <expected exit> <text in stdout+stderr>: the kept reply holds all four keys, no token
+  python3 - "$1" "$2" "$3" "$TOK82" <<"PY"
+import json, sys
+rnd, code, text, tok = sys.argv[1:]
+path = json.load(open(rnd)).get("raw_reply")
+assert path, "no raw_reply in the round file"
+raw = open(path, encoding="utf-8").read()
+d = json.loads(raw)
+assert set(d) == {"backend", "exit", "stdout", "stderr"} and d["exit"] == int(code), d
+assert text in d["stdout"] + d["stderr"] and "sk-ant-<redacted>" in raw and tok not in raw, d
+assert tok not in open(rnd).read()
+print(path)
+PY
+}
+cfg82 "echo looks fine $TOK82"; err="$("$SR" run --change "$CH" 2>&1)"; rc=$?
+k1="$(reply_ok "$RD/round-1.json" 0 "looks fine")"
+check "082 AC-3 no JSON array: exit 3, reply kept (backend, exit, stdout, stderr; token redacted), path printed" '[ "$rc" = 3 ] && [ -n "$k1" ] && grep -qF "backend reply kept: $k1" <<<"$err" && ! grep -qF "$TOK82" <<<"$err"'
+cfg82 "sh -c 'echo oops $TOK82 >&2; exit 5'"; err="$("$SR" run --change "$CH" 2>&1)"; rc=$?
+k2="$(reply_ok "$RD/round-2.json" 5 "oops")"
+check "082 AC-3 a backend exiting non-zero: exit 3, reply kept, the error tail redacted" '[ "$rc" = 3 ] && [ -n "$k2" ] && grep -qF "backend reply kept: $k2" <<<"$err" && grep -q "backend exited 5" <<<"$err" && ! grep -qF "$TOK82" <<<"$err"'
+
 cd "$TMP" || exit 1
 echo
 [ "$FAILS" -eq 0 ] && echo "All specclaw-review tests passed." || echo "$FAILS failure(s)."

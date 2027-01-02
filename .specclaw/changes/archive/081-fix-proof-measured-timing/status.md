@@ -14,3 +14,4 @@
 | Tasks | ✅ Done |  |
 | Build | ⏳ Pending |  |
 | Verify | ⏳ Pending |  |
+| Archived | ✅ Done |  |
