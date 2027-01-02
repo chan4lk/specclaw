@@ -8,7 +8,7 @@
 
 ### Wave 1
 
-- [ ] `T1` — One base-branch name rule in review_drift.py, base-ref.sh and base.ts; base_ref moves to review_drift.py (AC-1..AC-5)
+- [x] `T1` — One base-branch name rule in review_drift.py, base-ref.sh and base.ts; base_ref moves to review_drift.py (AC-1..AC-5)
   - Files: plugins/specclaw-review/lib/review_drift.py, plugins/specclaw-review/lib/review_core.py, plugins/specclaw/lib/base-ref.sh, plugins/specclaw/hooks/core/base.ts, plugins/specclaw/hooks/branch.ts, plugins/specclaw/tests/fixtures/base-branch.tsv, plugins/specclaw-review/tests/run-drift-tests.sh
   - Estimate: small
   - Kind: backend
@@ -17,7 +17,7 @@
 
 ### Wave 2
 
-- [ ] `T2` — Baseline and version (AC-6)
+- [x] `T2` — Baseline and version (AC-6)
   - Files: .specclaw/gate-baseline.json, .claude-plugin/marketplace.json, plugins/*/.claude-plugin/plugin.json, plugins/*/.codex-plugin/plugin.json
   - Estimate: small
   - Kind: docs
