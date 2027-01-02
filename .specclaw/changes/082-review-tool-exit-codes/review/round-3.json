@@ -1,0 +1,69 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 0,
+  "minor": 1
+ },
+ "escalated": [],
+ "files": [
+  "plugins/specclaw-review/lib/review_backend.py",
+  "plugins/specclaw-review/tests/run-review-tests.sh"
+ ],
+ "final": false,
+ "findings": [
+  {
+   "class": "other",
+   "file": "plugins/specclaw-review/lib/review_backend.py",
+   "fp": "f80f51428e11",
+   "in_delta": true,
+   "line": 38,
+   "message": "The bare-name branch still calls `shutil.which(name)` without `path=`. On Windows, `which` looks in the process cwd before PATH. The backend is spawned with `cwd=cfg.root`, so a relative hit like `.\\npx.cmd` resolves against the wrong directory, or picks up a planted file in a subfolder instead of the PATH entry. Pass an explicit `path=os.environ.get('PATH')` for bare names, which excludes cwd, as the previous finding asked for ('pass path= consistently'). Alternatively, make any result absolute before spawning.",
+   "original_severity": "minor",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B1",
+   "scenario": "On Windows the backend is `npx`. The tool runs from `<root>/sub`, which holds a stray `npx.cmd`. `which('npx')` returns `.\\npx.cmd` from the process cwd. The spawn with `cwd=cfg.root` then fails to find it, or runs a different file than the PATH one.",
+   "severity": "minor",
+   "unclassified": false
+  }
+ ],
+ "fix_proof": {
+  "against": "e319d5da62d8d8494b84ba7e4c338a80eb2caea8",
+  "base": "e319d5da62d8d8494b84ba7e4c338a80eb2caea8",
+  "here": "the tests timed out at b0c31bd721",
+  "mode": "block",
+  "reason": "recorded run elsewhere: 1 test file(s) fail on e319d5da62 and pass on 2fab3549fb (WSL Ubuntu LF clone (C:/Users/Public/s082/proof-b1.sh): bash plugins/specclaw-review/tests/run-review-tests.sh with 2fab354's test file on e319d5d's code: exit 1, 1 failure (082 AC-2 relative backend path from a subfolder); on 2fab354's code and tests: exit 0, 239 PASS (reports/T1.md))",
+  "recorded": {
+   "commands": [
+    "WSL Ubuntu LF clone (C:/Users/Public/s082/proof-b1.sh): bash plugins/specclaw-review/tests/run-review-tests.sh with 2fab354's test file on e319d5d's code: exit 1, 1 failure (082 AC-2 relative backend path from a subfolder); on 2fab354's code and tests: exit 0, 239 PASS (reports/T1.md)"
+   ],
+   "failed_on": "e319d5da62d8d8494b84ba7e4c338a80eb2caea8",
+   "passed_on": "2fab3549fb8c8a48c2a430861d1eedd40c01de1d",
+   "tests": [
+    "plugins/specclaw-review/tests/run-review-tests.sh"
+   ],
+   "ts": 1798848049
+  },
+  "status": "proven",
+  "tests": [
+   "plugins/specclaw-review/tests/run-review-tests.sh"
+  ]
+ },
+ "head": "b0c31bd721492a88ec2923e97d7ae9ded10c0cc8",
+ "impact": [
+  "plugins/specclaw-review/lib/review_core.py"
+ ],
+ "model": "sonnet",
+ "passes": [
+  "review"
+ ],
+ "prompt_chars": 16475,
+ "round": 3,
+ "since": "e319d5d",
+ "status": "clean",
+ "system_chars": 12412,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798852652,
+ "ts_start": 1798848082
+}
