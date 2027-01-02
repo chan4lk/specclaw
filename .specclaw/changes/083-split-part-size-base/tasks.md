@@ -12,7 +12,7 @@ Rows first (red on main: no Split branch), then the `cmd_size` branch, mutations
 
 ### Wave 1
 
-- [ ] `T1` — Split line in `specclaw-verify size` (AC-1, AC-2, AC-3, AC-4)
+- [x] `T1` — Split line in `specclaw-verify size` (AC-1, AC-2, AC-3, AC-4)
   - Files: plugins/specclaw/bin/specclaw-verify, plugins/specclaw/tests/run-size-cap-tests.sh
   - Estimate: small
   - Kind: backend
@@ -21,7 +21,7 @@ Rows first (red on main: no Split branch), then the `cmd_size` branch, mutations
 
 ### Wave 2
 
-- [ ] `T2` — Docs and version bump (AC-5)
+- [x] `T2` — Docs and version bump (AC-5)
   - Files: plugins/specclaw/references/full/verify.md, plugins/specclaw/skills/verify/SKILL.md, plugins/specclaw/templates/tasks.md, plugins/specclaw/CLAUDE.md, .claude-plugin/marketplace.json, plugins/*/.claude-plugin/plugin.json, plugins/*/.codex-plugin/plugin.json
   - Estimate: small
   - Kind: docs
