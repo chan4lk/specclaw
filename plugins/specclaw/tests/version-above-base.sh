@@ -23,11 +23,17 @@ ver() { git -C "$root" show "$1:plugins/specclaw/.claude-plugin/plugin.json" | p
 old="$(ver "$mb")" && new="$(ver HEAD)" || { echo "::error::version check: not checked, cannot read the version"; exit 2; }
 python3 - "$old" "$new" <<'PY'
 import sys
-old, new = (tuple(int(p) for p in v.split(".")) for v in sys.argv[1:])
+def parse(v):
+    try:
+        return tuple(int(p) for p in v.split("."))
+    except ValueError:
+        print(f"::error::version check: not checked, cannot parse version '{v}' (dotted numbers only)")
+        sys.exit(2)
+old, new = (parse(v) for v in sys.argv[1:])
 sys.exit(0 if new > old else 1)
 PY
 case $? in
   0) echo "version check: ${new} is above ${old} at the merge-base with ${ref}" ;;
   1) echo "::error::version check: plugins/ changed but version ${new} is not above ${old} at the merge-base with ${ref}; bump every manifest to the next patch"; exit 1 ;;
-  *) echo "::error::version check: not checked, '${old}' or '${new}' is not a dotted number version"; exit 2 ;;
+  *) exit 2 ;;  # not checked: the parse named the bad value
 esac
