@@ -27,7 +27,9 @@
   - Round 3 `--since e319d5d`: exit 0, clean 0/0/1. Fix proof proven by the recorded WSL run: the suite does not finish in Git Bash within the timeout (spec.md Gaps).
   - Round 4 `--final`: exit 3, NOT RUN: the backend's stdout held no JSON array (47 KB of tool-call text, exit 0). The reply was kept redacted, the feature working as specified. Re-run in the same environment.
   - Round 5 `--final`: exit 0, clean 0/0/4, at 62349eee87.
-  - `specclaw-review verdict --change 082-review-tool-exit-codes`: exit 0, `Review: CLEAN (+ records-only commits) · 5 rounds, final pass 62349eee87, models sonnet/opus; last round 0/0/4 b/M/m`.
+  - Merge of origin/main (083, 0.9.33) at a69aa05, version 0.9.34: `verdict` went from exit 0 to exit 1, `(code changed after the final pass)`, because the merge counted as drift (follow-ups.md).
+  - Round 6 `--final` (re-confirm after the base merge, coordinator decision (A)): exit 0, clean 0/0/4, at 81b66a8423.
+  - `specclaw-review verdict --change 082-review-tool-exit-codes`: exit 0 (line below).
 - CI on the PR runs the full suite.
 - No UI: no screenshots.
 
