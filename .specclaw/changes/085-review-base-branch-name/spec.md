@@ -38,5 +38,6 @@
   (`base_merge_base`), the synced version at HEAD is strictly above the merge-base's, else exit 1 naming both;
   nothing under `plugins/` changed passes (main after a merge); no merge-base is exit 2, never a pass. Rows in
   `tests/run-version-above-base-tests.sh`: same version fail, higher pass, lower fail, 1.2.10 above 1.2.3 pass,
-  docs-only pass, main after a merge pass, no base ref rc 2. Red at 612412e (0.9.36 = main), green at HEAD; the
+  docs-only pass, main after a merge pass, no base ref rc 2, a malformed version (`1.2.4-rc1`, empty) rc 2
+  naming it (round 3 B3). Red at 612412e (0.9.36 = main), green at HEAD; the
   `>=` mutation is caught by the same-version row.
