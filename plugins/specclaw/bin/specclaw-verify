@@ -45,8 +45,6 @@ Subcommands:
                 pr.size_exclude globs left out). Exit 1 over pr.size_cap
                 (default 400, 0 = off) unless the proposal has a
                 'Size waiver: <reason>' line; exit 2 when it cannot count.
-                A split part counts against the base its tasks.md (or
-                change.md) declares: 'Split: part <k> of <N>, base <ref>'.
 
   update-status <specclaw_dir> <change_name> <verdict>
                 Record the verify phase via specclaw-set-phase (state.json +
@@ -554,7 +552,7 @@ cmd_report() {
 cmd_size() {
   local specclaw_dir="$1" change_name="$2"
   local config="${specclaw_dir}/config.yaml" change_dir="${specclaw_dir}/changes/${change_name}"
-  local root cap mb lines glob group icase extra=() specs=(.)
+  local root cap mb lines glob group icase extra=() specs=(.) sb base_name k n
   local paths="${SCRIPT_DIR}/../lib/non-production-paths.txt"
   root="$(cd "${specclaw_dir}/.." && pwd)"
   [ -d "$change_dir" ] || { echo "size cap: not counted, no change folder ${change_dir}"; return 2; }
@@ -573,25 +571,10 @@ cmd_size() {
   done < "$paths"
   # ${extra[@]+...}: an empty array under set -u aborts bash before 4.4 (stock macOS /bin/bash is 3.2).
   for glob in ${extra[@]+"${extra[@]}"}; do specs+=(":(exclude,glob)${glob}"); done
-  local base_name split part=""
-  # A sequential split part (change 083) declares its base, the previous part's head, in its tasks file:
-  # 'Split: part <k> of <N>, base <ref>'. Any fault in it is "could not count", never the base branch.
-  split="$(grep -hE '^([-*][[:space:]]+)?\**[Ss]plit(\**:|:\**)' "${change_dir}/tasks.md" "${change_dir}/change.md" 2>/dev/null | tr -d '\r' || true)"
-  if [ -n "$split" ]; then
-    local re='^([-*][[:space:]]+)?\**[Ss]plit(\**:|:\**)\**[[:space:]]*part ([0-9]+) of ([0-9]+), base ([^[:space:]]+)[[:space:]]*$'
-    [ "$(wc -l <<<"$split")" -eq 1 ] || { echo "size cap: not counted, more than one Split line in ${change_dir}"; return 2; }
-    [[ "$split" =~ $re ]] && [ "$((10#${BASH_REMATCH[3]}))" -ge 1 ] && [ "$((10#${BASH_REMATCH[3]}))" -le "$((10#${BASH_REMATCH[4]}))" ] ||
-      { echo "size cap: not counted, the Split line must read 'Split: part <k> of <N>, base <ref>' with k from 1 to N, got '${split}'"; return 2; }
-    base_name="${BASH_REMATCH[5]}" part="for part $((10#${BASH_REMATCH[3]})) of $((10#${BASH_REMATCH[4]})), "
-    mb="$(git -C "$root" rev-parse --verify --quiet "${base_name}^{commit}")" ||
-      { echo "size cap: not counted, split base ${base_name} does not resolve to a commit"; return 2; }
-    git -C "$root" merge-base --is-ancestor "$mb" HEAD 2>/dev/null ||
-      { echo "size cap: not counted, split base ${base_name} is not an ancestor of HEAD"; return 2; }
-  else
-    # shellcheck disable=SC1091  # sourced lib, resolved at runtime
-    . "${SCRIPT_DIR}/../lib/base-ref.sh"
-    read -r mb base_name <<<"$(base_merge_base "$root")"
-  fi
+  # shellcheck disable=SC1091  # sourced lib, resolved at runtime
+  . "${SCRIPT_DIR}/../lib/base-ref.sh"
+  sb="$(split_base "$root" "$change_dir")" || { echo "size cap: not counted, ${sb}"; return 2; }
+  read -r mb base_name k n <<<"${sb:-$(base_merge_base "$root")}"
   # Exit 2 = not counted, never read as under the cap (verify records it as a FAIL until it can count).
   [ -n "$mb" ] || { echo "size cap: not counted, no base branch to compare with"; return 2; }
   [ "$mb" != - ] || { echo "size cap: not counted, no merge-base with ${base_name} (a shallow clone?)"; return 2; }
@@ -609,7 +592,7 @@ cmd_size() {
   fi
   rm -f "$index"
   lines=$(awk -F'\t' '$1 != "-" { n += $1 + $2 } END { print n + 0 }' <<<"$numstat")
-  local against="${part}against ${base_name} @ ${mb:0:10}"
+  local against="${k:+for part $k of $n, }against ${base_name} @ ${mb:0:10}"
   if [ "$lines" -gt "$cap" ]; then
     local waived
     # Any common spelling: a bullet, bold around the label or the colon, any case. A reason must follow.
