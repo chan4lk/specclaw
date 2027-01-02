@@ -32,6 +32,14 @@ row "plugin changed, lower version" 1 1.2.2 plugins/specclaw/x.sh
 row "plugin changed, 1.2.10 above 1.2.3 (numeric, not text)" 0 1.2.10 plugins/specclaw/x.sh
 row "docs-only change, same version" 0 1.2.3 README.md
 
+# A version that is not dotted numbers is "not checked" (rc 2, the bad value named), never "not bumped" (round 3 B3).
+for v in 1.2.4-rc1 ""; do
+  g checkout -q -B feat main && setv "$v" && echo "bad $v" >>"$REPO/plugins/specclaw/x.sh" && g commit -qam "bad $v"
+  out="$(cd "$REPO" && bash "$CHECK" 2>&1)"; rc=$?
+  [ "$rc" = 2 ] && [[ "$out" == *"cannot parse version '$v'"* ]] && pass "malformed version '$v': not checked (rc 2)" ||
+    fail "malformed version '$v': rc $rc, want 2 and \"cannot parse version '$v'\": $out"
+done
+
 # main after a merge: origin/main is HEAD, so the merge-base is HEAD and nothing differs.
 row "bumped branch" 0 1.2.4 plugins/specclaw/x.sh
 g checkout -q main && g merge -q --no-ff -m merge feat && g update-ref refs/remotes/origin/main HEAD
