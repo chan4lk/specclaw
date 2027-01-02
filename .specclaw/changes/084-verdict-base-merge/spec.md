@@ -14,9 +14,9 @@
   ancestor of `base_ref(cfg)`; (b) `merge-base --all` of `fsha` and of `to` with the base each give exactly
   one commit; (c) the branch's own diff at `to` (new merge-base → `to`) equals its own diff at `fsha`
   (old merge-base → `fsha`), compared as `--raw --no-renames --no-abbrev` entries (path, modes, blob ids),
-  `allowed` paths left out; for a plugin manifest (`plugin.json` under `.claude-plugin/` or
-  `.codex-plugin/`, `marketplace.json` under `.claude-plugin/`) the entry is its modes and its old and new
-  text without `"version": …` lines, dropped when both sides are equal.
+  `allowed` paths left out; for a plugin manifest (`plugin.json` or `marketplace.json` directly under a
+  `.claude-plugin/` or `.codex-plugin/` folder) the entry is its modes and its old and new text without
+  lines that hold only `"version": "<string>"` (optional comma), dropped when both sides are equal.
 - **FR-3** Any other case is drift, `(code changed after the final pass)`; a git error or an unexpected
   shape during the check is drift with the reason appended, never an exemption and never a crash.
 
