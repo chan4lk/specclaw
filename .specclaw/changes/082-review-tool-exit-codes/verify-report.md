@@ -29,7 +29,7 @@
   - Round 5 `--final`: exit 0, clean 0/0/4, at 62349eee87.
   - Merge of origin/main (083, 0.9.33) at a69aa05, version 0.9.34: `verdict` went from exit 0 to exit 1, `(code changed after the final pass)`, because the merge counted as drift (follow-ups.md).
   - Round 6 `--final` (re-confirm after the base merge, coordinator decision (A)): exit 0, clean 0/0/4, at 81b66a8423.
-  - `specclaw-review verdict --change 082-review-tool-exit-codes`: exit 0 (line below).
+  - `specclaw-review verdict --change 082-review-tool-exit-codes`: exit 0, `Review: CLEAN (+ records-only commits) · 6 rounds, final pass 81b66a8423, models sonnet/opus; last round 0/0/4 b/M/m`.
 - CI on the PR runs the full suite.
 - No UI: no screenshots.
 
