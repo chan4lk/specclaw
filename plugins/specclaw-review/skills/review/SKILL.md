@@ -81,6 +81,10 @@ Tools: the `specclaw-review` MCP server (`review_run`, `review_verdict`, `memory
    - **Exit 1:** go back to step 2.
    - **Exit 0:** `specclaw-review verdict --change <change>` must exit 0. That means clean, with the final
      pass at HEAD.
+     Only record commits may follow the final pass, and merges of the base branch that leave the
+     change's own diff as it was (records and plugin-manifest `"version"` lines aside). Bump the version
+     inside the merge; a conflict resolution or hand edit that changes the change's code, a merge of any
+     other branch, or a check git cannot run needs `--final` again.
 5. Commit the round records (`.specclaw/changes/<change>/review/`, `follow-ups.md`) and the memory file
    (`git add .specclaw`). Then push **once**: `/specclaw:pr`.
 
@@ -96,7 +100,8 @@ fix. A recall that fails says `recall unavailable`, and the work goes on.
 `/specclaw:pr` (`specclaw-pr`) and `specclaw-azdo-pr` post a `specclaw/review-loop` status (`clean`) on the
 PR once it exists. Branch policy can require it. They post only when
 `specclaw-review verdict --change <change> --head <pr-head-sha>` exits 0: the verdict is clean **and** the
-final pass ran at that SHA, or the net change from the final pass to that SHA touches only `.specclaw/` paths. So the round
+final pass ran at that SHA, or the net change from the final pass to that SHA touches only `.specclaw/` paths
+(or is a base merge as in step 4, with `.specclaw/` as the records). So the round
 records (step 5) and the PR bookkeeping commit keep the status. A commit that touches any other path, docs
 included, gets no status. The `ci/` templates post the same status from the pipeline. Other `verdict` codes follow `run`'s: 3 not run (or no rounds), 4 escalated, 1 any other
 state that is not clean. Nothing here approves

@@ -57,6 +57,8 @@ jobs:
         run: bash plugins/specclaw/tests/run-headless-pr-tests.sh
       - name: Run specclaw-review tests
         run: bash plugins/specclaw-review/tests/run-review-tests.sh
+      - name: Run specclaw-review drift tests
+        run: bash plugins/specclaw-review/tests/run-drift-tests.sh
       - name: Run azdo-issue fields tests
         run: bash plugins/specclaw-sync/tests/run-azdo-issue-fields-tests.sh
       - name: Run azdo-issue history and tag tests

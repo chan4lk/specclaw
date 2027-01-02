@@ -1,0 +1,12 @@
+{
+  "change": "084-verdict-base-merge",
+  "phase": "verify",
+  "branch": "",
+  "size": "bounded",
+  "phases": {
+    "proposal": {"status":"approved","at":"2027-01-02T02:37:04Z"},
+    "spec": {"status":"done","at":"2027-01-02T02:37:16Z"},
+    "tasks": {"status":"done","at":"2027-01-02T02:37:29Z"},
+    "verify": {"status":"done","at":"2027-01-02T04:13:55Z"}
+  }
+}

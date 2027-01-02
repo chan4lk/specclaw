@@ -1,0 +1,80 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 0,
+  "minor": 2
+ },
+ "escalated": [],
+ "files": [
+  ".claude-plugin/marketplace.json",
+  ".github/workflows/ci.yml",
+  "plugins/specclaw-bf/.claude-plugin/plugin.json",
+  "plugins/specclaw-bf/.codex-plugin/plugin.json",
+  "plugins/specclaw-dash/.claude-plugin/plugin.json",
+  "plugins/specclaw-dash/.codex-plugin/plugin.json",
+  "plugins/specclaw-extras/.claude-plugin/plugin.json",
+  "plugins/specclaw-extras/.codex-plugin/plugin.json",
+  "plugins/specclaw-fleet/.claude-plugin/plugin.json",
+  "plugins/specclaw-fleet/.codex-plugin/plugin.json",
+  "plugins/specclaw-review/.claude-plugin/plugin.json",
+  "plugins/specclaw-review/.codex-plugin/plugin.json",
+  "plugins/specclaw-review/lib/review_core.py",
+  "plugins/specclaw-review/lib/review_drift.py",
+  "plugins/specclaw-review/skills/review/SKILL.md",
+  "plugins/specclaw-review/tests/run-drift-tests.sh",
+  "plugins/specclaw-sync/.claude-plugin/plugin.json",
+  "plugins/specclaw-sync/.codex-plugin/plugin.json",
+  "plugins/specclaw/.claude-plugin/plugin.json",
+  "plugins/specclaw/.codex-plugin/plugin.json"
+ ],
+ "final": true,
+ "findings": [
+  {
+   "class": "other",
+   "file": "plugins/specclaw-review/lib/review_drift.py",
+   "fp": "4ab154bd084e",
+   "in_delta": true,
+   "line": 37,
+   "message": "`_ancestor` returns False both when git answers 'not an ancestor' (exit 1) and when git cannot answer at all (exit 128: an unknown or unresolvable ref, a corrupt repo). The verdict still fails closed, but the note states something false: a git failure reads as 'rebased or shallow' (line 20) or as '<sha> is not a merge of <base>' (line 50). It should read as 'base-merge check failed', which is what the SKILL text promises for 'a check git cannot run'. Fix: treat exit 0 as True and exit 1 as False, and raise rc.ReviewError on any other exit code so the existing `except` reports it.",
+   "original_severity": "minor",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B3",
+   "scenario": "The configured base branch is missing locally (AC-6 first case: `git branch -m main gone`), then `verdict`. It exits 1, but the note is '(code changed after the final pass: <sha> is not a merge of main)' rather than 'base-merge check failed: ...'.",
+   "severity": "minor",
+   "unclassified": false
+  },
+  {
+   "class": "other",
+   "file": "plugins/specclaw-review/lib/review_drift.py",
+   "fp": "06c7b833260a",
+   "in_delta": true,
+   "line": 36,
+   "message": "The new `_ancestor(cfg, a, b)` is a second copy of `review_proof._ancestor(cfg, a, b)` (review_proof.py:39), which also wraps `git merge-base --is-ancestor`. Keep one copy, for example have review_proof import review_drift._ancestor, so that an exit-code fix such as the B3 finding lands in both places.",
+   "original_severity": "minor",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "B4",
+   "scenario": "",
+   "severity": "minor",
+   "unclassified": false
+  }
+ ],
+ "head": "735dd580db69f560f0379f173ff47b2fd4ddd344",
+ "impact": [
+  "plugins/specclaw-review/lib/review_proof.py"
+ ],
+ "model": "opus",
+ "passes": [
+  "review"
+ ],
+ "prompt_chars": 40376,
+ "round": 3,
+ "since": null,
+ "status": "clean",
+ "system_chars": 12419,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798862765,
+ "ts_start": 1798862622
+}
