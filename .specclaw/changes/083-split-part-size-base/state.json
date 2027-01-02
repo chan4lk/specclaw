@@ -1,11 +1,12 @@
 {
   "change": "083-split-part-size-base",
-  "phase": "build",
+  "phase": "verify",
   "branch": "feat/split-part-size-base",
   "phases": {
     "proposal": {"status":"approved","at":"2027-01-02T00:00:00Z"},
     "spec": {"status":"done","at":"2027-01-02T00:00:00Z"},
     "design": {"status":"done","at":"2027-01-02T00:00:00Z"},
-    "tasks": {"status":"done","at":"2027-01-02T00:00:00Z"}
+    "tasks": {"status":"done","at":"2027-01-02T00:00:00Z"},
+    "verify": {"status":"passed","at":"2027-01-02T00:58:50Z","verdict":"PASS"}
   }
 }

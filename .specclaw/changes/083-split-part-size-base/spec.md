@@ -53,4 +53,4 @@ file, so each part's own diff meets the size cap without a config edit.
 
 ## Gaps
 
-- None yet.
+- **Tests run in Windows Git Bash only (environmental).** WSL was held for changes 079 and 082 (laptop overload, coordinator 2027-01-02), so the red run used the whole `run-size-cap-tests.sh` in Git Bash and the green run and mutations its 083 section (`C:/Users/Public/s083/size083.sh`). The review needed no fix proof (no `--since` round). CI runs the whole file on Linux.
