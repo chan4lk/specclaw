@@ -8,7 +8,7 @@
 
 ### Wave 1
 
-- [ ] `T1` — Move the drift check to review_drift.py; review_core keeps a two-line delegate (no behaviour change; AC-9 and 064 rows stay green)
+- [x] `T1` — Move the drift check to review_drift.py; review_core keeps a two-line delegate (no behaviour change; AC-9 and 064 rows stay green)
   - Files: plugins/specclaw-review/lib/review_drift.py, plugins/specclaw-review/lib/review_core.py
   - Estimate: small
   - Kind: refactor
@@ -16,7 +16,7 @@
 
 ### Wave 2
 
-- [ ] `T2` — Base-merge exemption (AC-1..AC-7)
+- [x] `T2` — Base-merge exemption (AC-1..AC-7)
   - Files: plugins/specclaw-review/lib/review_drift.py, plugins/specclaw-review/tests/run-drift-tests.sh, .github/workflows/ci.yml
   - Estimate: small
   - Kind: backend
@@ -26,7 +26,7 @@
 
 ### Wave 3
 
-- [ ] `T3` — SKILL text, baseline, version (AC-8)
+- [x] `T3` — SKILL text, baseline, version (AC-8)
   - Files: plugins/specclaw-review/skills/review/SKILL.md, .specclaw/gate-baseline.json, .claude-plugin/marketplace.json, plugins/*/.claude-plugin/plugin.json, plugins/*/.codex-plugin/plugin.json
   - Estimate: small
   - Kind: docs
