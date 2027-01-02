@@ -37,7 +37,7 @@ count (change 038; `count_incomplete` = total − done − deferred), and `specc
 ### In Scope
 - `plugins/specclaw/bin/specclaw-verify` (`cmd_size`, usage text).
 - `plugins/specclaw/tests/run-size-cap-tests.sh` (rows, failing first, with mutations).
-- Docs: `references/full/verify.md` (Size cap), `skills/verify/SKILL.md`, `templates/tasks.md`,
+- Docs: `references/full/verify.md` (Size cap), `templates/tasks.md`,
   `plugins/specclaw/CLAUDE.md` test table.
 - Version bump to 0.9.33 on every plugin and marketplace entry.
 

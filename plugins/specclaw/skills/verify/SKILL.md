@@ -10,7 +10,7 @@ description: Use when a build is finished and the user asks whether it is done o
 2. Run the configured test, lint and build commands (`config.yaml`, or the project's standard ones); record each command and exit code. Each is a FAIL on any non-zero exit:
    - `specclaw-preset-check .` and `specclaw-file-length .`: name each `violations` entry; `baseline.baselined`/`stale` entries pass.
    - `specclaw-quality-scan . --gate`: name `baseline.new`, else the `high` functions and duplicates; exit 2: tool not run, bad baseline.
-   - `specclaw-verify size .specclaw <change>`: exit 1 is over `pr.size_cap` with no `Size waiver:` line, exit 2 could not count. Record its line and any split note. A split part counts against the `Split: part <k> of <N>, base <ref>` line in its tasks file (`references/full/verify.md` → Split parts).
+   - `specclaw-verify size .specclaw <change>`: exit 1 is over `pr.size_cap` with no `Size waiver:` line, exit 2 could not count. Record its line and any split note.
 3. Screenshots, saved under `.specclaw/changes/<change>/shots/`:
    - Start the app if it has a UI.
    - Run `specclaw-screenshot <app-url> …/shots/app.png` and `specclaw-screenshot .specclaw/mock/index.html#<change> …/shots/mock.png`.
