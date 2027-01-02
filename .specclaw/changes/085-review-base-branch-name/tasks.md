@@ -2,7 +2,7 @@
 
 **Change:** 085-review-base-branch-name
 **Created:** 2027-01-02
-**Total Tasks:** 2
+**Total Tasks:** 3
 
 ## Tasks
 
@@ -23,3 +23,11 @@
   - Kind: docs
   - Context: 20000
   - Depends: T1
+
+### Wave 3
+
+- [x] `T3` — A CI check that a plugins/ change bumps the version above the base (AC-7; R1's root fix)
+  - Files: plugins/specclaw/tests/version-above-base.sh, plugins/specclaw/tests/run-version-above-base-tests.sh, .github/workflows/ci.yml
+  - Estimate: small
+  - Kind: backend
+  - Depends: T2

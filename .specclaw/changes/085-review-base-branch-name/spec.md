@@ -33,3 +33,10 @@
   caught by the table or the AC-1/AC-2 rows (`reports/T1.md`).
 - **AC-6** `specclaw-file-length .` exit 0 (review_core.py shorter, baseline lowered); `specclaw-verify
   size` ≤ 400; every plugin and marketplace version is the next patch above main's.
+- **AC-7** (owner ruling 2027-01-02, R1's root fix) `tests/version-above-base.sh`, run in CI next to the version-sync
+  step: when anything under `plugins/` differs between HEAD and its merge-base with the base branch
+  (`base_merge_base`), the synced version at HEAD is strictly above the merge-base's, else exit 1 naming both;
+  nothing under `plugins/` changed passes (main after a merge); no merge-base is exit 2, never a pass. Rows in
+  `tests/run-version-above-base-tests.sh`: same version fail, higher pass, lower fail, 1.2.10 above 1.2.3 pass,
+  docs-only pass, main after a merge pass, no base ref rc 2. Red at 612412e (0.9.36 = main), green at HEAD; the
+  `>=` mutation is caught by the same-version row.
