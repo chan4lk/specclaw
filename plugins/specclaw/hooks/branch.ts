@@ -1,5 +1,5 @@
 import type { EngineInterface } from 'claude-code'
-import { baseBranchFrom } from './core/base.ts'
+import { baseBranchFrom, baseBranchName } from './core/base.ts'
 
 function run($: EngineInterface, cwd: string, args: string[]) {
   // LC_ALL=C keeps git's "not a git repository" in English, whatever the user's locale.
@@ -27,7 +27,7 @@ export async function onBaseBranch($: EngineInterface, cwd: string): Promise<str
   if (typeof text !== 'string') throw new Error(`${config} is not text`)
   const configured = baseBranchFrom(text)
   // symbolic-ref --quiet exits 1 when origin/HEAD is not set: that is "no remote default", not a failure.
-  const remote = (await git($, cwd, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'], [0, 1])).replace(/^origin\//, '')
+  const remote = baseBranchName(await git($, cwd, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'], [0, 1]))
   const base = configured || remote || 'main'
   return branch === base ? branch : undefined
 }
