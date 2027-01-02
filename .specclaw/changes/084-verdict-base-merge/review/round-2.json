@@ -1,0 +1,49 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 0,
+  "minor": 0
+ },
+ "error": "backend output holds no JSON array of findings",
+ "files": [
+  ".claude-plugin/marketplace.json",
+  ".github/workflows/ci.yml",
+  "plugins/specclaw-bf/.claude-plugin/plugin.json",
+  "plugins/specclaw-bf/.codex-plugin/plugin.json",
+  "plugins/specclaw-dash/.claude-plugin/plugin.json",
+  "plugins/specclaw-dash/.codex-plugin/plugin.json",
+  "plugins/specclaw-extras/.claude-plugin/plugin.json",
+  "plugins/specclaw-extras/.codex-plugin/plugin.json",
+  "plugins/specclaw-fleet/.claude-plugin/plugin.json",
+  "plugins/specclaw-fleet/.codex-plugin/plugin.json",
+  "plugins/specclaw-review/.claude-plugin/plugin.json",
+  "plugins/specclaw-review/.codex-plugin/plugin.json",
+  "plugins/specclaw-review/lib/review_core.py",
+  "plugins/specclaw-review/lib/review_drift.py",
+  "plugins/specclaw-review/skills/review/SKILL.md",
+  "plugins/specclaw-review/tests/run-drift-tests.sh",
+  "plugins/specclaw-sync/.claude-plugin/plugin.json",
+  "plugins/specclaw-sync/.codex-plugin/plugin.json",
+  "plugins/specclaw/.claude-plugin/plugin.json",
+  "plugins/specclaw/.codex-plugin/plugin.json"
+ ],
+ "final": true,
+ "findings": [],
+ "head": "708fe27a1cfd661e468cbd46bc6ea2a8a8e70979",
+ "impact": [
+  "plugins/specclaw-review/lib/review_proof.py"
+ ],
+ "model": "opus",
+ "passes": [
+  "review"
+ ],
+ "raw_reply": ".specclaw\\changes\\084-verdict-base-merge\\review\\round-2-reply.json",
+ "round": 2,
+ "since": null,
+ "status": "not_run",
+ "system_chars": 12419,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798862527,
+ "ts_start": 1798861932
+}
