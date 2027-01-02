@@ -10,7 +10,7 @@
 - ✅ **AC-2:** a backend only present as `<name>.cmd` on PATH runs (Git Bash row); `call_backend` spawns the `shutil.which` result with no shell; a missing command exits 3 naming it; a relative backend path at the repo root runs when the review runs from a subfolder (final round 2, B1).
 - ✅ **AC-3:** a prose reply with a token exits 3, `round-<n>-reply.json` holds backend, exit, stdout, stderr with the token redacted, `run` prints its path; a non-zero backend exit writes it too; the token is in neither the round file nor the output. Seen live in round 4 (`round-4-reply.json`).
 - ✅ **AC-4:** rows red on the old code (781fc44: 6/6 FAIL; B1 row at 40edaea: the only FAIL, Git Bash and WSL), green after; mutations M1–M3b (WSL) and M4-B1 (Git Bash) each caught, exit 1 (`reports/T1.md`).
-- ✅ **AC-5:** `specclaw-file-length .` exit 0 (`review_core.py` shorter, baseline lowered); size 157 of 400; every plugin and marketplace version 0.9.32.
+- ✅ **AC-5:** `specclaw-file-length .` exit 0 (`review_core.py` shorter, baseline lowered); size 157 of 400; every plugin and marketplace version 0.9.34 (origin/main merged at 0.9.33 after 083; coordinator: next patch above main).
 
 ## Test Results
 

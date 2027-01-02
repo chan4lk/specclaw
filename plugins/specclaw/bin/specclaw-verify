@@ -552,7 +552,7 @@ cmd_report() {
 cmd_size() {
   local specclaw_dir="$1" change_name="$2"
   local config="${specclaw_dir}/config.yaml" change_dir="${specclaw_dir}/changes/${change_name}"
-  local root cap mb lines glob group icase extra=() specs=(.)
+  local root cap mb lines glob group icase extra=() specs=(.) sb base_name k n
   local paths="${SCRIPT_DIR}/../lib/non-production-paths.txt"
   root="$(cd "${specclaw_dir}/.." && pwd)"
   [ -d "$change_dir" ] || { echo "size cap: not counted, no change folder ${change_dir}"; return 2; }
@@ -573,8 +573,8 @@ cmd_size() {
   for glob in ${extra[@]+"${extra[@]}"}; do specs+=(":(exclude,glob)${glob}"); done
   # shellcheck disable=SC1091  # sourced lib, resolved at runtime
   . "${SCRIPT_DIR}/../lib/base-ref.sh"
-  local base_name
-  read -r mb base_name <<<"$(base_merge_base "$root")"
+  sb="$(split_base "$root" "$change_dir")" || { echo "size cap: not counted, ${sb}"; return 2; }
+  read -r mb base_name k n <<<"${sb:-$(base_merge_base "$root")}"
   # Exit 2 = not counted, never read as under the cap (verify records it as a FAIL until it can count).
   [ -n "$mb" ] || { echo "size cap: not counted, no base branch to compare with"; return 2; }
   [ "$mb" != - ] || { echo "size cap: not counted, no merge-base with ${base_name} (a shallow clone?)"; return 2; }
@@ -592,7 +592,7 @@ cmd_size() {
   fi
   rm -f "$index"
   lines=$(awk -F'\t' '$1 != "-" { n += $1 + $2 } END { print n + 0 }' <<<"$numstat")
-  local against="against ${base_name} @ ${mb:0:10}"
+  local against="${k:+for part $k of $n, }against ${base_name} @ ${mb:0:10}"
   if [ "$lines" -gt "$cap" ]; then
     local waived
     # Any common spelling: a bullet, bold around the label or the colon, any case. A reason must follow.

@@ -27,7 +27,7 @@
 | `plugins/specclaw-review/skills/review/SKILL.md` | verdict exit codes, kept reply |
 | `plugins/specclaw-review/tests/run-review-tests.sh` | AC-1..AC-3 rows; call_backend rows import the new module |
 | `.specclaw/gate-baseline.json` | review_core.py entry lowered |
-| version files | 0.9.32 |
+| version files | 0.9.34 (0.9.32 planned; 083 took 0.9.33 first) |
 
 ## Decisions
 

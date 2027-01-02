@@ -33,7 +33,7 @@
 - **AC-4** Each AC-1..AC-3 row fails on 5a2e3cb's code (red log) and passes after; one mutation per AC is
   caught (`reports/T1.md`).
 - **AC-5** `specclaw-file-length .` exit 0 with `review_core.py` shorter and its baseline lowered;
-  `specclaw-verify size` ≤ 400; every plugin and marketplace version 0.9.32.
+  `specclaw-verify size` ≤ 400; every plugin and marketplace version 0.9.34, the next patch above origin/main (0.9.33 after 083).
 
 ## Gaps
 

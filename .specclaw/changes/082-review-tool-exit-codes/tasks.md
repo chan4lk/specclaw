@@ -16,7 +16,7 @@
 
 ### Wave 2
 
-- [x] `T2` — SKILL text, baseline, version 0.9.32 (AC-5)
+- [x] `T2` — SKILL text, baseline, version 0.9.34 (AC-5)
   - Files: plugins/specclaw-review/skills/review/SKILL.md, .specclaw/gate-baseline.json, .claude-plugin/marketplace.json, plugins/*/.claude-plugin/plugin.json, plugins/*/.codex-plugin/plugin.json
   - Estimate: small
   - Kind: docs
