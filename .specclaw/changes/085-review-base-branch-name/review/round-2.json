@@ -1,0 +1,67 @@
+{
+ "counts": {
+  "blocker": 0,
+  "major": 1,
+  "minor": 0
+ },
+ "escalated": [],
+ "files": [
+  ".claude-plugin/marketplace.json",
+  "plugins/specclaw-bf/.claude-plugin/plugin.json",
+  "plugins/specclaw-bf/.codex-plugin/plugin.json",
+  "plugins/specclaw-dash/.claude-plugin/plugin.json",
+  "plugins/specclaw-dash/.codex-plugin/plugin.json",
+  "plugins/specclaw-extras/.claude-plugin/plugin.json",
+  "plugins/specclaw-extras/.codex-plugin/plugin.json",
+  "plugins/specclaw-fleet/.claude-plugin/plugin.json",
+  "plugins/specclaw-fleet/.codex-plugin/plugin.json",
+  "plugins/specclaw-review/.claude-plugin/plugin.json",
+  "plugins/specclaw-review/.codex-plugin/plugin.json",
+  "plugins/specclaw-sync/.claude-plugin/plugin.json",
+  "plugins/specclaw-sync/.codex-plugin/plugin.json",
+  "plugins/specclaw/.claude-plugin/plugin.json",
+  "plugins/specclaw/.codex-plugin/plugin.json"
+ ],
+ "final": false,
+ "findings": [
+  {
+   "carried": "fix not proven: no test file added or changed since the pre-fix commit 612412e6e0",
+   "class": "other",
+   "file": "plugins/specclaw-review/lib/review_core.py",
+   "fp": "12a795e93fd7",
+   "in_delta": true,
+   "line": 217,
+   "message": "This diff changes plugin code under plugins/specclaw-review and plugins/specclaw (review_core.py, review_drift.py, base-ref.sh, base.ts, branch.ts) but contains no version bump. The manifests are unchanged: plugins/*/.claude-plugin/plugin.json, plugins/*/.codex-plugin/plugin.json and every plugins[] entry in .claude-plugin/marketplace.json. Bump all of them to one new identical version in this PR. If an earlier commit on the branch already bumped them, the bump must still show up in the PR diff.",
+   "original_severity": "major",
+   "pass": "review",
+   "pre_existing": false,
+   "rule": "R1",
+   "scenario": "The PR merges with the plugin code changed and every manifest version as before -> installed plugins report the old version and do not pick up the base-branch fix.",
+   "severity": "major",
+   "unclassified": false
+  }
+ ],
+ "fix_proof": {
+  "against": "612412e6e0aaf78e84a761d99dfdbcf8e5e4e6dc",
+  "base": "612412e6e0aaf78e84a761d99dfdbcf8e5e4e6dc",
+  "mode": "block",
+  "reason": "no test file added or changed since the pre-fix commit 612412e6e0",
+  "status": "not_proven",
+  "tests": []
+ },
+ "head": "8697994156b0e3f61732ea2d7611eeb8e53e5cc3",
+ "impact": [],
+ "model": "sonnet",
+ "passes": [
+  "review"
+ ],
+ "prompt_chars": 24352,
+ "round": 2,
+ "since": "612412e",
+ "status": "open",
+ "system_chars": 12481,
+ "tier": "review",
+ "tools": "",
+ "ts_end": 1798868698,
+ "ts_start": 1798868658
+}

@@ -3,6 +3,12 @@
 # specclaw-verify size (change 060), and a split part's declared base (change 083). Sourced, never
 # executed: no top-level side effects.
 
+# base_branch_name (a filter): a branch name from a configured base or a remote ref. One leading
+# refs/remotes/origin/, origin/ or refs/heads/ is dropped, never another segment: batch/x and feature/x/y stay
+# whole (change 085). The same rule is baseBranchName in hooks/core/base.ts and branch_name in
+# specclaw-review's review_drift.py.
+base_branch_name() { sed -E 's#^(refs/remotes/origin/|origin/|refs/heads/)##'; }
+
 # base_config_branch <config.yaml>
 # git.base_branch by the same rules as hooks/core/base.ts (baseBranchFrom); both are tested against
 # tests/fixtures/base-branch.tsv. The git: block runs until a column-0 line that is not blank and not a
@@ -11,7 +17,7 @@ base_config_branch() {
   # CRLF configs: \r is stripped first, as in baseBranchFrom.
   tr -d '\r' 2>/dev/null <"$1" | awk '/^[^[:space:]#]/ { g = ($0 ~ /^git:/); next }
        g && /^[[:space:]]+base_branch:/ { sub(/^[[:space:]]+base_branch:/, ""); print; exit }' \
-    | sed -E 's/[[:space:]]+#.*$//; s/^[[:space:]]+//; s/[[:space:]]+$//; s/^"(.*)"$/\1/'"; s/^'(.*)'$/\\1/" || true
+    | sed -E 's/[[:space:]]+#.*$//; s/^[[:space:]]+//; s/[[:space:]]+$//; s/^"(.*)"$/\1/'"; s/^'(.*)'$/\\1/" | base_branch_name || true
 }
 
 # base_merge_base <root>
@@ -22,7 +28,7 @@ base_config_branch() {
 base_merge_base() {
   local root="$1" base ref sha
   base="$(base_config_branch "$root/.specclaw/config.yaml")"
-  [ -n "$base" ] || base="$(git -C "$root" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||' || true)"
+  [ -n "$base" ] || base="$(git -C "$root" symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null | base_branch_name || true)"
   [ -n "$base" ] || base=main
   for ref in "origin/$base" "$base"; do
     if git -C "$root" rev-parse --verify --quiet "$ref" >/dev/null 2>&1; then

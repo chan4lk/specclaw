@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# run-drift-tests.sh — verdict after commits that follow the final pass (change 084).
+# run-drift-tests.sh — verdict after commits that follow the final pass (change 084), and the base branch
+# that the drift check and every review diff start from (change 085).
 #
 # A merge of the base branch is exempt only when the branch's own diff is unchanged (records and
 # manifest version lines aside); everything else is drift. Offline: the backend is `cat <file>`.
@@ -130,6 +131,56 @@ fsha = rc.git(cfg.root, "rev-parse", "HEAD^1^1").strip()
 ok, note = rd.final_pass_drift(cfg, fsha)
 assert not ok and "simulated" in note, (ok, note)
 PY'
+
+# 085: the base branch keeps every segment but one leading refs/remotes/origin/, origin/ or refs/heads/.
+# The fixture table also drives base_config_branch (run-size-cap-tests.sh) and baseBranchFrom (base.spec.ts).
+check "085 AC-4 base_branch parity: every fixture row through parse_block + review_drift.branch_name" 'python3 - "$PLUGIN_DIR/lib" "$PLUGIN_DIR/../specclaw/tests/fixtures/base-branch.tsv" <<"PY"
+import sys; sys.path.insert(0, sys.argv[1]); import review_core as rc, review_drift as rd
+bad = []
+for row in open(sys.argv[2], encoding="utf-8").read().strip().split("\n"):
+    name, config, want = row.split("|")
+    got = rd.branch_name(rc.parse_block(config.replace("\\r", "\r").replace("\\n", "\n"), "git").get("base_branch") or "")
+    if got != ("" if want == "-" else want):
+        bad.append((name, got, want))
+assert not bad, bad
+PY'
+
+# <dir> <git.base_branch> <origin/HEAD branch, or -> <branch>...: a clone whose origin holds main and each branch,
+# all at one commit (LOCAL=1: local branches of those names too); prints base_ref, or ERR and the reason.
+base_of() {
+  local d="$TMP/$1" cfg="$2" head="$3" b; shift 3
+  git init -q --bare -b main "$d.git" && git init -q -b main "$d" && cd "$d" || exit 1
+  mkdir -p .specclaw && echo '[]' > "$d.out.json"
+  printf 'presets: []\ngit:\n  base_branch: %s\nreview:\n  backend: "cat %s.out.json"\n' "$cfg" "$d" > .specclaw/config.yaml
+  git add -A && git commit -qm init && git remote add origin "$d.git"
+  for b in main "$@"; do git push -q origin "main:refs/heads/$b"; done
+  [ -z "${LOCAL:-}" ] || for b in "$@"; do git branch -q "$b"; done
+  git fetch -q origin
+  [ "$head" = - ] || git symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/$head"
+  python3 - "$PLUGIN_DIR/lib" <<"PY"
+import sys; sys.path.insert(0, sys.argv[1]); import review_core as rc
+try:
+    print(rc.base_ref(rc.Config(rc.find_root())))
+except rc.ReviewError as e:
+    print("ERR", e)
+PY
+}
+BATCH=batch/2026-12-30-all
+got="$(base_of headbatch "" "$BATCH" "$BATCH")"
+check "085 AC-1 no git.base_branch, origin/HEAD -> origin/$BATCH: base_ref keeps batch/ (got '$got')" '[ "$got" = "origin/$BATCH" ]'
+cd "$TMP/headbatch" && git checkout -q -b feat && printf 'x = 1\n' > a.py && mkdir -p .specclaw/changes/085-x && git add -A && git commit -qm change
+check "085 AC-1 specclaw-review run diffs against origin/$BATCH (exit 0)" '"$SR" run --change 085-x >/dev/null 2>&1'
+got="$(base_of headnested "" feature/x/y feature/x/y)"
+check "085 AC-1 origin/HEAD -> origin/feature/x/y: base_ref keeps every segment (got '$got')" '[ "$got" = origin/feature/x/y ]'
+got="$(base_of headtail "" release/main release/main)"
+check "085 AC-2 origin/HEAD -> origin/release/main with origin/main present: base_ref is not origin/main (got '$got')" '[ "$got" = origin/release/main ]'
+n=0
+for cfg in "$BATCH" "origin/$BATCH" "refs/heads/$BATCH" "refs/remotes/origin/$BATCH"; do
+  n=$((n + 1)); got="$(base_of "cfg$n" "$cfg" - "$BATCH")"
+  check "085 AC-3 git.base_branch $cfg: base_ref origin/$BATCH (got '$got')" '[ "$got" = "origin/$BATCH" ]'
+done
+got="$(LOCAL=1 base_of localtoo "refs/heads/$BATCH" - "$BATCH")"
+check "085 AC-3 git.base_branch refs/heads/$BATCH with a local $BATCH too: origin/ wins (got '$got')" '[ "$got" = "origin/$BATCH" ]'
 
 cd "$TMP" || exit 1
 echo

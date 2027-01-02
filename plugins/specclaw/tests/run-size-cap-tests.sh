@@ -131,6 +131,13 @@ while IFS='|' read -r name config want; do
   [ "${got:--}" = "$want" ] && echo "PASS: base_branch parity: $name" || { fail=1; echo "FAIL: base_branch parity: $name (got '$got', want '$want')"; }
 done < "$(dirname "${BASH_SOURCE[0]}")/fixtures/base-branch.tsv"
 
+# With no git.base_branch, base_merge_base takes origin/HEAD's whole branch name: batch/ stays (change 085).
+d="$TMP/headbatch"; git init -q -b main "$d" && git -C "$d" commit -q --allow-empty -m init
+git -C "$d" update-ref refs/remotes/origin/batch/2026-12-30-all HEAD
+git -C "$d" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/batch/2026-12-30-all
+got="$(base_merge_base "$d")"
+[ "${got#* }" = origin/batch/2026-12-30-all ] && echo "PASS: base_merge_base keeps origin/HEAD's batch/ branch whole" || { fail=1; echo "FAIL: base_merge_base from origin/HEAD (got '$got')"; }
+
 d="$(repo bash32 '  size_cap: 10
   size_exclude: ""')"; lines "$d/src/b.ts" 2
 out="$(cd "$d" && /bin/bash "$BIN" size .specclaw 001-x 2>&1)"; rc=$?

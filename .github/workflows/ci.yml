@@ -192,6 +192,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the version check needs the merge-base with origin/main
       - name: Check JSON + version sync
         run: |
           python3 -c "import json; json.load(open('.claude-plugin/marketplace.json'))"
@@ -212,3 +214,10 @@ jobs:
           assert claude == codex, "::error::every plugin needs a .codex-plugin manifest"
           assert len(set(vs.values())) == 1, "::error::plugin versions are not in sync"
           PY
+      # A plugins/ change must bump the synced version above the merge-base's (change 085).
+      - name: Check version above the base branch
+        env:
+          BASE_REF: ${{ github.base_ref }}   # the PR's target; empty on push builds (base_merge_base then)
+        run: |
+          bash plugins/specclaw/tests/run-version-above-base-tests.sh
+          bash plugins/specclaw/tests/version-above-base.sh

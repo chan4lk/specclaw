@@ -36,7 +36,9 @@ for (const [name, branch, codes, stderr, runs, toast] of ROWS) {
       const call = ['rev-parse', 'branch', 'symbolic-ref'].indexOf(e.argv[3] ?? '')
       const exitCode = codes[call] ?? 0
       if (exitCode === -1) throw new Error('spawn git ENOENT')
-      const stdout = exitCode !== 0 ? '' : ['true', branch, 'origin/main'][call] ?? ''
+      // symbolic-ref answers as git does: origin/main with --short, the whole ref without it.
+      const head = e.argv.includes('--short') ? 'origin/main' : 'refs/remotes/origin/main'
+      const stdout = exitCode !== 0 ? '' : ['true', branch, head][call] ?? ''
       return { value: { exitCode, stdout, stderr: exitCode === 0 ? '' : stderr, isStdoutTruncated: false, isStderrTruncated: false } }
     })
     on('tool.call', () => ((ran = true), { result: {} }))

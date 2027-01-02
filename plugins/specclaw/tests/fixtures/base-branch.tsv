@@ -9,3 +9,10 @@ an empty quoted value|git:\n  base_branch: ""\n|-
 base_branch in another block is ignored|jira:\n  base_branch: x\ngit:\n  strategy: y\n|-
 a column-0 --- ends the git block|git:\n  strategy: y\n---\n  base_branch: x\n|-
 CRLF line endings, with a blank line inside the block|git:\r\n\r\n  base_branch: develop\r\n|develop
+a batch/ integration branch keeps its prefix|git:\n  base_branch: batch/2026-12-30-all\n|batch/2026-12-30-all
+a nested branch keeps every segment|git:\n  base_branch: feature/x/y\n|feature/x/y
+a leading origin/ is dropped|git:\n  base_branch: origin/batch/2026-12-30-all\n|batch/2026-12-30-all
+a remote-tracking ref is a branch name|git:\n  base_branch: "refs/remotes/origin/feature/x/y"\n|feature/x/y
+a refs/heads/ ref is a branch name|git:\n  base_branch: refs/heads/batch/2026-12-30-all\n|batch/2026-12-30-all
+a name that only starts with origin keeps it|git:\n  base_branch: originals/x\n|originals/x
+only one prefix is dropped|git:\n  base_branch: origin/origin/x\n|origin/x

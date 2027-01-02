@@ -215,14 +215,8 @@ def find_root(start="."):
 
 
 def base_ref(cfg):
-    base = cfg.git.get("base_branch") or ""
-    if not base:
-        head = git(cfg.root, "symbolic-ref", "-q", "refs/remotes/origin/HEAD", check=False).strip()
-        base = head.rsplit("/", 1)[-1] if head else "main"
-    for ref in (f"origin/{base}", base):
-        if git(cfg.root, "rev-parse", "-q", "--verify", ref + "^{commit}", check=False).strip():
-            return ref
-    raise ReviewError(f"base branch '{base}' not found (set git.base_branch)")
+    import review_drift   # here, not at the top: it reads this module's git helpers
+    return review_drift.base_ref(cfg)
 
 
 def head(root):

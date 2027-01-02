@@ -1,4 +1,5 @@
-# review_drift.py — does a final pass still cover a later commit (change 084, moved out of review_core.py).
+# review_drift.py — the base branch (change 085), and does a final pass still cover a later commit (change 084);
+# both moved out of review_core.py.
 #
 # Only records may follow a final pass, with one exemption that fails closed: merges of the base branch that
 # leave the branch's own diff as it was (records and plugin-manifest version lines aside).
@@ -9,6 +10,27 @@ import review_core as rc
 
 MANIFEST_DIRS = (".claude-plugin", ".codex-plugin")
 VERSION_LINE = re.compile(r'\s*"version"\s*:\s*"[^"\\]*"\s*,?\s*')   # the whole line, nothing else on it
+
+
+# One leading remote or heads prefix, never another segment: batch/x and feature/x/y stay whole. The same rule
+# is base_branch_name in plugins/specclaw/lib/base-ref.sh and baseBranchName in hooks/core/base.ts.
+BRANCH_PREFIX = re.compile(r"^(?:refs/remotes/origin/|origin/|refs/heads/)")
+
+
+def branch_name(ref):
+    return BRANCH_PREFIX.sub("", ref)
+
+
+def base_ref(cfg):
+    """origin/<base>, else <base>: the base is git.base_branch, else origin/HEAD's branch, else main."""
+    base = branch_name(cfg.git.get("base_branch") or "")
+    if not base:
+        head = rc.git(cfg.root, "symbolic-ref", "-q", "refs/remotes/origin/HEAD", check=False).strip()
+        base = branch_name(head) or "main"
+    for ref in (f"origin/{base}", base):
+        if rc.git(cfg.root, "rev-parse", "-q", "--verify", ref + "^{commit}", check=False).strip():
+            return ref
+    raise rc.ReviewError(f"base branch '{base}' not found (set git.base_branch)")
 
 
 def final_pass_drift(cfg, fsha, to="HEAD", allowed=None):
@@ -40,7 +62,7 @@ def _ancestor(cfg, a, b):
 def _not_base_merge(cfg, fsha, to, allowed):
     """None when each later first-parent commit is records-only or a merge of the base, and the branch's own
     diff is unchanged; otherwise the reason."""
-    base = rc.base_ref(cfg)
+    base = base_ref(cfg)
     for line in rc.git(cfg.root, "rev-list", "--first-parent", "--parents", f"{fsha}..{to}").splitlines():
         c, *parents = line.split()
         if len(parents) == 1:
