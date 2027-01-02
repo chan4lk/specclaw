@@ -926,21 +926,8 @@ EXIT_BY_STATUS = {"clean": 0, "skipped": 0, "open": 1, "not_run": 3, "escalate":
 # ─── verdict ─────────────────────────────────────────────────────────────────
 
 def _final_pass_drift(cfg, fsha, to="HEAD", allowed=None):
-    """(still_ok, note) for a final pass that is not `to`: only records-only commits may follow it.
-
-    `allowed(path)` decides what counts as a record; the default is `is_skip` (records, docs, generated).
-    """
-    allowed = allowed or (lambda f: is_skip(cfg, f))
-    reachable = subprocess.run(["git", "-C", cfg.root, "merge-base", "--is-ancestor", fsha, to],
-                               capture_output=True).returncode == 0
-    if not reachable:
-        return False, f" (the final pass is not in {to[:10]}'s history: rebased or shallow; run --final again)"
-    # --no-renames: a move lists both paths, so code moved into an allowed path is still seen leaving;
-    # -z: raw path bytes, so a non-ASCII record path is not quoted out of its prefix
-    later = [f for f in git(cfg.root, "diff", "--name-only", "--no-renames", "-z", f"{fsha}..{to}").split("\0") if f]
-    if any(not allowed(f) for f in later):
-        return False, " (code changed after the final pass)"
-    return True, " (+ records-only commits)"
+    import review_drift   # here, not at the top: it reads this module's git helpers
+    return review_drift.final_pass_drift(cfg, fsha, to, allowed)
 
 
 def verdict(cfg, change):
