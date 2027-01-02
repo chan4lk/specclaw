@@ -26,7 +26,9 @@
 - `[~]` In Progress
 - `[x]` Complete
 - `[!]` Failed
-- `[>]` Deferred — correctly blocked on a sibling change, not incomplete through any fault of its own; excluded from the incomplete-task count that gates `verify`
+- `[>]` Deferred — correctly blocked on a sibling change (or a later split part), not incomplete through any fault of its own; excluded from the incomplete-task count that gates `verify`
+
+**Split parts:** in each part after the first, add `Split: part <k> of <N>, base <previous part's head>` at column 0 so `specclaw-verify size` counts this part's own diff, and mark later parts' tasks `[>]` with `Deferred-Reason: part <j> of <N>`.
 
 **Task format:**
 ```

@@ -150,5 +150,43 @@ out="$(cd "$d" && "$BIN" size .specclaw 999-missing 2>&1)"; rc=$?
 d="$(repo badcap '  size_cap: lots')"
 check "a malformed pr.size_cap is not counted (exit 2), never read as over the cap" "$d" 2 "pr.size_cap must be a whole number"
 
+# Change 083: a sequential split part is counted against its declared base, the previous part's head.
+part() { # part <name> <split-line or empty> [file]: part 1 (5 lines) committed on branch part-1, part 2 adds 3
+  local d; d="$(repo "$1" '  size_cap: 6')"
+  lines "$d/src/p1.ts" 5; git -C "$d" add -A; git -C "$d" commit -qm part1; git -C "$d" branch -q part-1
+  lines "$d/src/p2.ts" 3
+  [ -z "$2" ] || printf '# Tasks\n\n%b\n' "$2" > "$d/.specclaw/changes/001-x/${3:-tasks.md}"
+  echo "$d"
+}
+d="$(part nosplit '')"
+check "083 AC-1 with no Split line a part counts against the base branch as before" "$d" 1 "size cap: 8 production lines is over the 6-line cap"
+d="$(part split '')"; P1="$(git -C "$d" rev-parse part-1)"
+printf 'Split: part 2 of 2, base %s\n' "$P1" > "$d/.specclaw/changes/001-x/tasks.md"
+check "083 AC-1 a Split line counts the part against its base" "$d" 0 "size cap: 3 production lines for part 2 of 2, (cap 6)"
+grep -qF "against ${P1} @ ${P1:0:10}" <<<"$BASE_SEEN" && echo "PASS: 083 AC-1 the count names the split base" || { fail=1; echo "FAIL: 083 split base not named: $BASE_SEEN"; }
+d="$(part splitref '**Split:** part 2 of 3, base part-1')"
+check "083 AC-1 a branch-name base and a bold label work" "$d" 0 "3 production lines for part 2 of 3,"
+grep -qF "against part-1 @ " <<<"$BASE_SEEN" && echo "PASS: 083 AC-1 the branch-name base is named" || { fail=1; echo "FAIL: 083 branch base not named: $BASE_SEEN"; }
+d="$(part splitlean '- Split: part 2 of 2, base part-1' change.md)"
+check "083 AC-1 a lean change.md Split line works" "$d" 0 "3 production lines for part 2 of 2,"
+d="$(part splitover '- Split: part 2 of 2, base part-1')"; lines "$d/src/p2b.ts" 4
+check "083 AC-2 the cap applies to the part's own diff" "$d" 1 "7 production lines for part 2 of 2, is over the 6-line cap"
+d="$(part splitnoref 'Split: part 2 of 2, base nosuch')"
+check "083 AC-3 an unresolvable split base is not counted (exit 2)" "$d" 2 "split base nosuch does not resolve to a commit"
+d="$(part splitside '')"; git -C "$d" branch -q side "$(git -C "$d" commit-tree 'main^{tree}' -p main -m side)"
+printf 'Split: part 2 of 2, base side\n' > "$d/.specclaw/changes/001-x/tasks.md"
+check "083 AC-3 a split base that is not an ancestor of HEAD is not counted (exit 2)" "$d" 2 "split base side is not an ancestor of HEAD"
+while IFS='|' read -r label line; do
+  d="$(part "bad$RANDOM" "$line")"
+  check "083 AC-3 $label is not counted (exit 2)" "$d" 2 "size cap: not counted, "
+  grep -qE "against|base branch" <<<"$BASE_SEEN" && { fail=1; echo "FAIL: 083 $label fell back to a base: $BASE_SEEN"; }
+done <<'ROWS'
+a Split line that does not parse|Split: part two of 2, base part-1
+a Split line with text after the ref|Split: part 2 of 2, base part-1 (the first part)
+part 0|Split: part 0 of 2, base part-1
+part 3 of 2|Split: part 3 of 2, base part-1
+two Split lines|Split: part 2 of 2, base part-1\nSplit: part 2 of 2, base part-1
+ROWS
+
 (( fail == 0 )) && echo "R060 AC-4 the size cap counts production lines and honours the waiver"
 exit "$fail"
