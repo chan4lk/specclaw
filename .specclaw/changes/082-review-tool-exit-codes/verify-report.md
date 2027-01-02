@@ -17,7 +17,7 @@
 - WSL Ubuntu LF clone, full `run-review-tests.sh`:
   - 2eca13f: exit 0.
   - B1 proof (`C:/Users/Public/s082/proof-b1.sh`): 2fab354's test file on e319d5d's code exit 1 (1 failure, the B1 row); 2fab354 exit 0, 239 PASS.
-  - After the clean final: see below.
+  - After the clean final, on the merged head c364a10 (0.9.34; `C:/Users/Public/s082/run.sh`): exit 0, 239 PASS, 0 FAIL.
 - Git Bash, 082 rows (`C:/Users/Public/s082/only082.sh`): B1 red 1 failure at 40edaea, green 7/7 at be34ab5.
 - `python plugins/specclaw/bin/specclaw-file-length .`: exit 0.
 - `bash plugins/specclaw/bin/specclaw-verify size .specclaw 082-review-tool-exit-codes`: exit 0, 157 production lines against origin/main @ 5a2e3cbdea (cap 400).

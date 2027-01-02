@@ -15,10 +15,9 @@ B1 done: failing-first row 40edaea (Git Bash red: B1 row only FAIL), fix be34ab5
 bare name on PATH), green 7/7 Git Bash, mutation M4-B1 caught (Git Bash, exit 1). Size 157/400, file-length exit 0.
 WSL red for B1 not recorded: WSL timed out (WSAETIMEDOUT) under laptop load; coordinator paused WSL work (079 priority).
 
-Next (hold until the coordinator clears load/WSL):
-4. `--since e319d5d` round, then the ONE remaining `--final` (a new major there: stop and report, no merge).
-   Minors B4/B12 (round 2) are in follow-ups.md.
-5. WSL full suite once (C:/Users/Public/s082/run.sh <sha> plugins/specclaw-review/tests/run-review-tests.sh; clone ~/s082
-   exists), spec.md Gaps entry for the WSL run (as 081), verify-report.md, tasks.md checkboxes, verdict exit 0.
-6. If origin/main moved (079), merge it; push to fork `janithahn`; PR as #157; CI green; `gh pr merge --merge`.
-Scripts: C:\Users\Public\s082\{only082,run,mut,red-b1}.sh, mut.py (M4-B1 added; MUTS env picks ids), repro1.sh.
+Rounds: 3 `--since e319d5d` clean 0/0/1 (proof proven by the recorded WSL run); 4 `--final` NOT RUN (no JSON array,
+reply kept); 5 `--final` clean 0/0/4; merged origin/main (083, 0.9.33) at a69aa05 -> version 0.9.34 (coordinator:
+next patch above main); 6 `--final` re-confirm clean 0/0/4 at 81b66a8; verdict exit 0. WSL full suite on c364a10:
+exit 0, 239 PASS. verify-report PASS, tasks ticked.
+Next: push to fork, PR (body: scratchpad pr082.md style as #157), CI green, `gh pr merge --merge`. If origin/main moves
+past 0.9.33 first: re-merge, next number up, re-confirm final.

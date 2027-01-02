@@ -41,5 +41,5 @@
   `run-review-tests.sh` in a clean worktree, and in Windows Git Bash that suite times out (as in 081). The
   B1 proof was run in a WSL Ubuntu LF clone instead (`C:/Users/Public/s082/proof-b1.sh`): 2fab354's test file
   on e319d5d's code exit 1 (1 failure, the B1 row), on 2fab354 exit 0 (239 PASS). It was recorded with
-  `specclaw-review proof` (`review/proof.jsonl`). The same WSL run is the change's full-suite run. No timeout
+  `specclaw-review proof` (`review/proof.jsonl`). The full suite after the clean final ran in WSL too, on c364a10: exit 0, 239 PASS. No timeout
   was raised and no waiver used.
